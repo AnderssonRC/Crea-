@@ -19,6 +19,7 @@ a GitHub Pages.
 
 ```
 index.html            Contenedor único
+ver.html              Página pública de «Arte con video» (la que abre el celular, sin cuenta)
 app/
   main.js             Arranque, rutas y avisos de error
   rutas.js            Pantallas y MESAS de taller (aquí se agregan mesas)
@@ -30,11 +31,24 @@ app/
   dialogo.js          confirmar / avisar / pedirTexto / notificar
   lib.js              Preact + htm
   vistas/
-    login.js          Ingreso, registro y vitrina
+    login.js          Ingreso y registro: presentación de ocho láminas
+    ingreso/
+      estilos.js      Colores, letras, movimiento y adaptación a pantallas
+      laminas.js      Láminas 2 a 8 y sus escenas
+      dibujos.js      Catálogo, cantidades y dibujos tomados de las herramientas reales
     inicio.js         Tablero: nombre, Artefactos creados, Mesas de taller
     admin.js          Aprobar / bloquear docentes
     mesa-hojas3d.js   Mesa «Artefactos en 3D» (id hojas3d): menú de herramientas y lo creado
     mesa-impresos.js  «Mesa de impresos creativos» (id impresos): galería para crear y lo guardado
+    mesa-imagenes.js  «Mesa de arte con video» (id imagenes)
+  arte/               Imagen impresa que muestra una frase, una pregunta o un video
+    motor.js          Huella de cada imagen (MindAR, en el navegador)
+    visor.js          Cámara: reconoce la imagen y pone encima su contenido
+    contenido.js      Frase, pregunta y video, con su movimiento
+    pagina.js         Lo que hace ver.html: lee arte/{id} y abre el visor
+    estado.js         Estado, archivo .crea.json y documento público
+    guia.js           Hoja guía; las demás hojas las hace hojas3d/murales
+    editor.js         Pantalla del editor, probar, PDF y compartir
   impresos/           Cómic y diagramas para escribir, recortar y pegar
     catalogo.js       Los organizadores: cada uno es una función gen(n, área) en DIAGRAMAS
     comic.js          Viñetas (árbol de cortes), plantillas y galería de recortables
@@ -67,7 +81,7 @@ app/
     vista3d.js        La caja plegándose en 3D (armar / abrir)
     editor.js         Galería de modelos, editor por cara, 3D, hojas, guardar
   rescogitans/        Barra Res Cogitans, bienvenida BETA y Términos
-vendor/               Preact, hooks, htm y Three.js r160 (copias locales)
+vendor/               Preact, hooks, htm y Three.js r160 (copias locales); mindar/ (MindAR 1.2.5, MIT)
 firestore.rules       Reglas de seguridad (pegar en la consola de Firebase)
 creamas.png           Logo original (logo-*.png, favicon* salen de aquí)
 ```
@@ -114,6 +128,14 @@ En **Firestore Database → Reglas**, pega el contenido de `firestore.rules` y *
 `{ titulo, mesa, tipo, contenido, creado, editado }`. `mesa` es el `id` de la mesa;
 `tipo` es `pdf`, `imagen`, `actividad` u otro; `creado` y `editado`
 van en milisegundos (`Date.now()`).
+
+### Enlace de «Arte con video»
+
+`arte/{id}`: `{ duenio, titulo, contenido, huellas, editado }`. Se crea solo al tocar
+**Crear enlace** y se lee sin cuenta con el id exacto. No lleva fotos ni videos: solo
+textos, enlaces de YouTube y la huella de cada imagen (unos 60 a 90 KB, con una copia
+pequeña en grises). Necesita publicadas las reglas de `firestore.rules`. La cámara solo
+funciona por `https` (GitHub Pages sirve) o en `localhost`.
 
 ### Agregar o abrir una mesa
 

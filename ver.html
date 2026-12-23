@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arte con video · Crea+</title>
+<meta name="description" content="Apunta con la cámara a la imagen impresa y mira lo que guarda.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2a1a10">
+<!-- Tarjeta que muestra WhatsApp al compartir el enlace -->
+<meta property="og:title" content="Esta imagen guarda algo">
+<meta property="og:description" content="Abre el enlace, permite la cámara y apunta a la imagen impresa.">
+<meta property="og:image" content="https://anderssonrc.github.io/Crea-/logo-192.png">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Manrope:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  html,body{margin:0;height:100%;background:#1d110a;color:#fffaf2;font-family:'Manrope',Arial,sans-serif;}
+  main{min-height:100%;box-sizing:border-box;padding:28px 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;}
+  main > *{max-width:30rem;}
+  img{width:72px;height:72px;border-radius:18px;}
+  h1{font-family:'Fraunces',Georgia,serif;font-weight:600;font-size:clamp(28px,8vw,40px);line-height:1.12;margin:20px 0 10px;overflow-wrap:anywhere;}
+  p{font-size:17px;line-height:1.5;margin:0 0 12px;color:#ecdccb;}
+  button,a.b{display:inline-block;font:inherit;font-size:18px;font-weight:800;border:none;border-radius:14px;padding:15px 28px;margin-top:14px;background:#f0842c;color:#1d110a;cursor:pointer;text-decoration:none;}
+  button:disabled{opacity:.55;} button:focus-visible,a:focus-visible{outline:3px solid #ffd08a;outline-offset:3px;}
+  a.b{background:none;color:#ffd08a;border:2px solid #7a5230;font-size:15px;padding:11px 20px;}
+  [hidden]{display:none !important;} #error{color:#ffb9a6;font-weight:700;} small{margin-top:34px;font-size:13px;color:#bda58f;}
+</style>
+</head>
+<body>
+<main>
+  <img src="logo-192.png" alt="">
+  <h1 id="titulo">Arte con video</h1>
+  <p id="texto">Abriendo…</p>
+  <p id="error" role="alert" hidden></p>
+  <button id="abrir" type="button" hidden>Abrir la cámara</button>
+  <a id="chrome" class="b" hidden>Abrir en Google Chrome</a>
+  <small>Crea+ · Res Cogitans</small>
+</main>
+<noscript>Esta página necesita JavaScript activado.</noscript>
+<script type="module" src="app/arte/pagina.js?v=20261223h"></script>
+</body>
+</html>

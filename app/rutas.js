@@ -6,7 +6,7 @@
 //      Con `cargar`, la tarjeta del Inicio se vuelve un enlace a index.html#/<id>.
 //
 // `corto` es el nombre en la barra lateral del Inicio.
-// «Artefactos en 3D» (id hojas3d, se conserva por los artefactos guardados) y «Impresos creativos» ya están abiertas. Las demás siguen PROVISIONALES:
+// «Artefactos en 3D» (id hojas3d, se conserva por los artefactos guardados), «Impresos creativos» y «Arte con video» (id imagenes) ya están abiertas. Las demás siguen PROVISIONALES:
 // todavía no se ha definido cuántas son ni el objetivo de cada una.
 
 export const MESAS = [
@@ -30,11 +30,12 @@ export const MESAS = [
   },
   {
     id: "imagenes",
-    titulo: "Mesa de imágenes", corto: "Imágenes",
-    descripcion: "Carteles, tarjetas e ilustraciones para llevar al aula y pegar en la pared.",
-    tag: "Imagen",
+    titulo: "Mesa de arte con video", corto: "Arte con video",
+    descripcion: "Imágenes impresas que cobran vida: apuntas con el celular y aparece una frase, una pregunta o un video.",
+    tag: "Cámara",
     color: "oklch(58% 0.13 80)",
-    band: "linear-gradient(135deg, oklch(82% 0.15 90), oklch(64% 0.14 70))"
+    band: "linear-gradient(135deg, oklch(82% 0.15 90), oklch(64% 0.14 70))",
+    cargar: () => import("./vistas/mesa-imagenes.js?v=20261223h")
   },
   {
     id: "actividades",
@@ -47,8 +48,8 @@ export const MESAS = [
 ];
 
 export const RUTAS = {
-  "": { titulo: "Crea+", cargar: () => import("./vistas/inicio.js?v=20261223e") },
+  "": { titulo: "Crea+", cargar: () => import("./vistas/inicio.js?v=20261223h") },
   admin: { titulo: "Administración · Crea+", soloAdmin: true, cargar: () => import("./vistas/admin.js") },
-  login: { titulo: "Crea+ · Ingreso", cargar: () => import("./vistas/login.js?v=20261215") }
+  login: { titulo: "Crea+ · Ingreso", cargar: () => import("./vistas/login.js?v=20261223g") }
 };
 for (const m of MESAS) if (m.cargar) RUTAS[m.id] = { titulo: m.titulo + " · Crea+", cargar: m.cargar };

@@ -37,7 +37,7 @@ const ROJO = "oklch(50% 0.17 25)";
 const MAX_NUBE = 850000;
 const K_PDF = 200 / 25.4, K_PREVIA = 2.4;   // px por mm
 
-/** Diseños de la galería. Cada diseño nuevo se agrega aquí (y en su carpeta). */
+/** Diseños de la galería. Cada diseño nuevo se agrega aquí (y en su carpeta), y su nombre en LINEAS de vistas/ingreso/dibujos.js. */
 const DISENOS = [giratoria, torre, cordillera, marco, teatro, cascada, mapa, meandro, estanteria];
 const DIS = Object.fromEntries(DISENOS.map(d => [d.id, d]));
 const disenoDe = (e) => DIS[e && e.diseno] || giratoria;

@@ -22,6 +22,7 @@ export const TRAZO = {
   popup: "M2.5 17.5l9.5 3 9.5-3 M12 20.5v-6 M7 16.5L12 6l5 10.5 M9.4 11.5h5.2",
   qr: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h2.5v2.5H14z M19.5 14H20 M14 19.5v.5 M17 17h3v3h-3z",
   video: "M4 6.5h11a1.5 1.5 0 011.5 1.5v8a1.5 1.5 0 01-1.5 1.5H4A1.5 1.5 0 012.5 16V8A1.5 1.5 0 014 6.5z M16.5 10.5l5-3v9l-5-3",
+  arteVideo: "M4 8V5.5A1.5 1.5 0 015.5 4H8 M16 4h2.5A1.5 1.5 0 0120 5.5V8 M20 16v2.5a1.5 1.5 0 01-1.5 1.5H16 M8 20H5.5A1.5 1.5 0 014 18.5V16 M9.5 8l6.5 4-6.5 4z",
   mapa: "M3 6.5L9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z M9 4v13.5 M15 6.5V20",
   baul: "M3.5 11h17v8a1 1 0 01-1 1h-15a1 1 0 01-1-1z M3.5 11V9.5A5.5 5.5 0 019 4h6a5.5 5.5 0 015.5 5.5V11 M10.5 11v3.2h3V11 M7 4.6V11 M17 4.6V11",
   linea: "M9.5 13a2.5 2.5 0 105 0 2.5 2.5 0 10-5 0 M10.6 10.9L7.5 4.5a9 9 0 019 0l-3.1 6.4 M14.3 11.9l6.6-2.9a9 9 0 01-.4 8.6l-6.1-3.3 M3 21h18",
@@ -43,10 +44,11 @@ export const TIPO = {
   murales: { nombre: "Mural grupal", icono: "mural", color: "oklch(50% 0.13 25)", tinte: "oklch(94.5% 0.03 30)" },
   comic: { nombre: "Cómic", icono: "comic", color: "oklch(52% 0.17 30)", tinte: "oklch(94.5% 0.035 35)" },
   diagrama: { nombre: "Diagrama", icono: "diagrama", color: "oklch(50% 0.12 65)", tinte: "oklch(94.5% 0.04 80)" },
+  artevideo: { nombre: "Arte con video", icono: "arteVideo", color: "oklch(48% 0.12 75)", tinte: "oklch(94.5% 0.05 85)" },
   otro: { nombre: "Artefacto", icono: "caja", color: "oklch(46% 0.08 50)", tinte: "oklch(94% 0.025 65)" }
 };
 export const tipoDe = (t) => TIPO[t] || TIPO.otro;
 
 /** Ícono de cada mesa (por id; si no tiene uno propio, una caja). */
-const ICONO_MESA_TRAZO = { hojas3d: "popup", impresos: "pdf", imagenes: "imagen", actividades: "manos" };
+const ICONO_MESA_TRAZO = { hojas3d: "popup", impresos: "pdf", imagenes: "arteVideo", actividades: "manos" };
 export const iconoMesa = (id, t) => icono(ICONO_MESA_TRAZO[id] || "caja", t);

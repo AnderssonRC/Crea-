@@ -48,7 +48,8 @@ service cloud.firestore {
     //   mesa       id de la mesa (p. ej. 'hojas3d')
     //   tipo       herramienta ('popup3d' = Crear página pop 3D, 'baules' = Baúles de recuerdo,
     //              'lineas' = Líneas de Tiempo Creativas,
-    //              'murales' = Murales Grupales; mesa 'impresos': 'comic' y 'diagrama')
+    //              'murales' = Murales Grupales; mesa 'impresos': 'comic' y 'diagrama';
+    //              mesa 'imagenes': 'artevideo')
     //   contenido  ajustes de edición en JSON. popup3d: recortes y medidas, la
     //              foto nunca se guarda. baules: medidas, adornos y las fotos
     //              reducidas (JPEG). lineas: diseño, fichas, textos y formas
@@ -72,6 +73,29 @@ service cloud.firestore {
       allow create, update: if aprobado() && request.auth.uid == uid
         && artefactoValido(request.resource.data);
       allow delete: if aprobado() && request.auth.uid == uid;
+    }
+
+    // ---- Arte con video: lo que lee la cámara de quien abre el enlace ----
+    // arte/{id}: { duenio, titulo, contenido, huellas, editado }
+    //   contenido  JSON: por imagen, su proporción y su frase, pregunta o enlace de video
+    //   huellas    JSON: puntos para reconocer cada imagen (con una copia pequeña en grises)
+    // Se lee SIN cuenta, pero solo con el id exacto (al azar, 16 letras): nadie puede
+    // listar la colección. Solo su dueño aprobado la crea, cambia o borra.
+    function arteValido(d) {
+      return d.keys().hasOnly(['duenio', 'titulo', 'contenido', 'huellas', 'editado'])
+        && d.keys().hasAll(['duenio', 'titulo', 'contenido', 'huellas', 'editado'])
+        && d.duenio == request.auth.uid
+        && d.titulo is string && d.titulo.size() <= 120
+        && d.contenido is string && d.contenido.size() <= 20000
+        && d.huellas is string && d.huellas.size() <= 900000
+        && d.editado is number;
+    }
+    match /arte/{id} {
+      allow get: if true;
+      allow create: if aprobado() && arteValido(request.resource.data);
+      allow update: if aprobado() && resource.data.duenio == request.auth.uid
+        && arteValido(request.resource.data);
+      allow delete: if esAdmin() || (aprobado() && resource.data.duenio == request.auth.uid);
     }
 
     // ---- Datos de trabajo de cada docente (app/data.js) ----
