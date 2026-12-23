@@ -5,7 +5,7 @@
 import { HOJAS } from "../hojas3d/popup3d/piezas.js";
 import { CONEXIONES, distribuciones, construir, mejorDistribucion } from "../hojas3d/murales/geometria.js?v=20261222";
 import { estadoNuevo as muralNuevo, FOTO_BASE } from "../hojas3d/murales/estado.js?v=20261222";
-import { contenidoNuevo, contenidoPublico, tieneContenido } from "./contenido.js?v=20261223h";
+import { contenidoNuevo, contenidoPublico, tieneContenido } from "./contenido.js?v=20261223j";
 
 export const MESA = "imagenes", TIPO = "artevideo", FORMATO = "crea-arte", MAX_PIEZAS = 6;
 /** Hojas en que se puede repartir una imagen. */

@@ -1,8 +1,8 @@
 // visor.js — la cámara: reconoce la imagen impresa y pone encima su contenido.
 // Lo usan ver.html (enlace público) y el botón «Probar con la cámara» del editor.
 
-import { cargarMotor, unirHuellas } from "./motor.js?v=20261223h";
-import { crearContenido } from "./contenido.js?v=20261223h";
+import { cargarMotor, unirHuellas } from "./motor.js?v=20261223j";
+import { crearContenido } from "./contenido.js?v=20261223j";
 
 const CSS = `
 .vz{position:fixed;inset:0;z-index:2000;background:#120b07;overflow:hidden;font-family:'Manrope',Arial,sans-serif;color:#fffaf2;touch-action:manipulation;}
@@ -64,6 +64,7 @@ export async function abrirVisor({ piezas, huellas, alCerrar, padre = document.b
 
   const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   let vivo = true, flujo = null, ctl = null, datos = null, W = 0, H = 0, cuadro = 0, perdida = 0, rearmar = 0;
+  let soltada = -1; // la que el usuario acaba de cerrar: no vuelve a ocupar la pantalla hasta apuntarle de nuevo
   let actual = -1, fija = false, meta = null, pos = null; // pieza a la vista, y sus esquinas en pantalla (meta) y dibujadas (pos)
   const vistas = piezas.map(() => null);
 
@@ -98,6 +99,8 @@ export async function abrirVisor({ piezas, huellas, alCerrar, padre = document.b
     if (!v) { v = vistas[i] = crearContenido(p.contenido, p.ar, { local: p.local, silencio: iphone }); capa.append(v.el); }
     v.el.style.display = ""; v.entrar();
     raiz.classList.add("viendo"); txt.textContent = ""; bFija.hidden = false;
+    // Su reproductor hay que tocarlo: pasa solo a la pantalla para no tener que sostener el celular.
+    if (v.tocable && soltada !== i) setTimeout(() => { if (vivo && actual === i && !fija) bFija.onclick(); }, 900);
     setTimeout(() => { if (vivo && actual === i) bSon.hidden = !v.enSilencio(); }, 300);
   }
   function ocultar() {
@@ -107,7 +110,7 @@ export async function abrirVisor({ piezas, huellas, alCerrar, padre = document.b
   }
   bFija.onclick = () => {
     fija = !fija; raiz.classList.toggle("fija", fija); bFija.textContent = fija ? "Volver a la cámara" : "Ver en pantalla";
-    if (fija) { clearTimeout(perdida); perdida = 0; meta = centrado(); } else ocultar();
+    if (fija) { clearTimeout(perdida); perdida = 0; meta = centrado(); } else { soltada = actual; ocultar(); }
   };
   bSon.onclick = () => { if (actual >= 0) vistas[actual].sonido(); bSon.hidden = true; };
 
@@ -121,7 +124,9 @@ export async function abrirVisor({ piezas, huellas, alCerrar, padre = document.b
   }
 
   function alLeer(d) {
-    if (!vivo || d.type !== "updateMatrix" || fija) return;
+    if (!vivo || d.type !== "updateMatrix") return;
+    if (!d.worldMatrix && d.targetIndex === soltada) soltada = -1;
+    if (fija) return;
     if (d.worldMatrix) {
       const [mw, mh] = ctl.markerDimensions[d.targetIndex], q = esquinas(ctl.getProjectionMatrix(), d.worldMatrix, mw, mh, W, H);
       if (!q.flat().every(Number.isFinite)) return;

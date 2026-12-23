@@ -2,9 +2,9 @@
 // No carga Firebase ni pide cuenta: lee un solo documento (arte/{id}) por la
 // dirección REST de Firestore, así abre rápido en el celular.
 
-import { abrirVisor, mensajeCamara } from "./visor.js?v=20261223h";
-import { cargarMotor } from "./motor.js?v=20261223h";
-import { contenidoPublico, tieneContenido } from "./contenido.js?v=20261223h";
+import { abrirVisor, mensajeCamara } from "./visor.js?v=20261223j";
+import { cargarMotor } from "./motor.js?v=20261223j";
+import { contenidoPublico, tieneContenido } from "./contenido.js?v=20261223j";
 
 const PROYECTO = "creamas-c15e3"; // el mismo de app/firebase.js
 const $ = (id) => document.getElementById(id), ua = navigator.userAgent;

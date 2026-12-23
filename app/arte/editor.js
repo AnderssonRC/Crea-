@@ -16,11 +16,28 @@ import { marcaLista } from "../hojas3d/marca.js?v=20261218";
 import { CONEXIONES, distribuciones } from "../hojas3d/murales/geometria.js?v=20261222";
 import * as F from "../hojas3d/murales/foto.js?v=20261222";
 import { lienzoMural, hojaMural, medidaTxt } from "../hojas3d/murales/arte.js?v=20261222";
-import { hojaGuiaArte } from "./guia.js?v=20261223h";
-import { crearHuella, nivelHuella, LADO_HUELLA } from "./motor.js?v=20261223h";
-import { crearContenido, tieneContenido, idYoutube, esVideoDirecto, TIPOS_CONTENIDO, MOVIMIENTOS, FONDOS } from "./contenido.js?v=20261223h";
-import { abrirVisor, mensajeCamara } from "./visor.js?v=20261223h";
-import { MESA, TIPO, MAX_PIEZAS, CANTIDADES, idLargo, estadoNuevo, piezaNueva, repartir, comoMural, geoDe, claveDe, serializar, deserializar, listas, documentoPublico } from "./estado.js?v=20261223h";
+import { hojaGuiaArte } from "./guia.js?v=20261223j";
+import { crearHuella, nivelHuella, LADO_HUELLA } from "./motor.js?v=20261223j";
+import { crearContenido, tieneContenido, fuenteDe, TIPOS_CONTENIDO, MOVIMIENTOS, FONDOS } from "./contenido.js?v=20261223j";
+
+/** Qué debe saber el docente de cada página de video. */
+const NOTAS = {
+  youtube: "¿El video es tuyo? Súbelo a YouTube como «No listado»: es gratis y solo lo ve quien tenga el enlace.",
+  vimeo: "En Vimeo, el video debe permitir insertarse en otras páginas (Privacidad → Insertar). Empieza solo al apuntar.",
+  drive: "En Drive, el archivo debe estar compartido como «Cualquier persona con el enlace». Se reproduce al tocarlo.",
+  spotify: "Se reproduce al tocarlo. Sin una cuenta de Spotify abierta en el navegador puede sonar solo una muestra de unos 30 segundos.",
+  archive: "Se reproduce al tocarlo. Lo que se sube a Archive.org es público.",
+  streamable: "Se reproduce al tocarlo. Con la cuenta gratuita, Streamable borra los videos a los 90 días.",
+  directo: "Enlace directo al archivo de video. Empieza solo al apuntar."
+};
+function avisoEnlace(u) {
+  if (/spotify\.link|spotify\.app\.link/i.test(u)) return "Ese es un enlace corto. Ábrelo en el navegador y copia la dirección completa que aparece arriba.";
+  if (/tiktok\.com/i.test(u)) return "TikTok no deja ver sus videos dentro de otra página: manda a su aplicación. Si el video es tuyo, súbelo a YouTube como «No listado».";
+  if (/drive\.google\.com\/drive/i.test(u)) return "Ese enlace es de una carpeta. Abre el archivo y copia su enlace.";
+  return "Ese enlace no se reconoce. Copia el del video, no el de la página principal ni el del perfil.";
+}
+import { abrirVisor, mensajeCamara } from "./visor.js?v=20261223j";
+import { MESA, TIPO, MAX_PIEZAS, CANTIDADES, idLargo, estadoNuevo, piezaNueva, repartir, comoMural, geoDe, claveDe, serializar, deserializar, listas, documentoPublico } from "./estado.js?v=20261223j";
 
 const MAX_NUBE = 850000;
 const FONDO = "oklch(96.6% 0.012 72)", PAPEL = "oklch(99.5% 0.004 75)", BORDE = "oklch(90.5% 0.014 65)";
@@ -212,7 +229,7 @@ export default function EditorArte({ sesion, artefactoId, onSalir }) {
 
   if (cargando) return html`<div class="ar"><p style="margin:auto;font-weight:700;">Abriendo…</p></div>`;
   const hay = e.piezas.length > 0, c = p && p.contenido, calculando = p && (calc.id === p.id && !calc.error || (img && p.claveHuella !== claveDe(p))), nivel = p && p.huella ? nivelHuella(p) : -1, faltan = e.piezas.filter(q => !listas(e).includes(q)), soloLocal = e.piezas.filter(q => q.contenido.tipo === "video" && videos.current.has(q.id));
-  const ppp = p ? F.pppFoto(comoMural(p).foto, geo.W, geo.H) : 0, url = enlaceDe(idDoc.current);
+  const ppp = p ? F.pppFoto(comoMural(p).foto, geo.W, geo.H) : 0, url = enlaceDe(idDoc.current), fuente = c ? fuenteDe(c.video.url) : null;
   return html`<div class="ar" onDragOver=${(ev) => ev.preventDefault()} onDrop=${(ev) => { ev.preventDefault(); agregar([...ev.dataTransfer.files]); }}>
     <div class="ar-barra">
       <button class="ar-b ar-osc" onClick=${salir}>${IC.volver} Mesa</button>
@@ -239,9 +256,10 @@ export default function EditorArte({ sesion, artefactoId, onSalir }) {
             <div class="ar-l">Opciones (si quieres). Marca la correcta.</div>
             ${c.pregunta.opciones.map((o, i) => html`<div key=${i} class="ar-op"><input type="radio" name="correcta" aria-label=${"La opción " + (i + 1) + " es la correcta"} checked=${c.pregunta.correcta === i} disabled=${!o.trim()} onChange=${() => ponerCont({ correcta: i })}/><input class="ar-c" maxlength="80" aria-label=${"Opción " + (i + 1)} placeholder=${"Opción " + (i + 1)} value=${o} onInput=${(ev) => ponerCont({ opciones: c.pregunta.opciones.map((x, j) => (j === i ? ev.target.value : x)), ...(!ev.target.value.trim() && c.pregunta.correcta === i ? { correcta: -1 } : {}) })}/></div>`)}
             <label class="ar-l">Lo que se lee después de responder<textarea class="ar-c" rows="2" maxlength="280" value=${c.pregunta.respuesta} onInput=${(ev) => ponerCont({ respuesta: ev.target.value })}></textarea></label>`}
-          ${c.tipo === "video" && html`<label class="ar-l">Enlace de YouTube<input class="ar-c" type="url" maxlength="500" placeholder="https://youtu.be/…" value=${c.video.url} onInput=${(ev) => ponerCont({ url: ev.target.value })}/></label>
-            ${c.video.url.trim() && !idYoutube(c.video.url) && !esVideoDirecto(c.video.url) && html`<p class="ar-n" style="color:${ROJO};">Ese enlace no es de un video de YouTube.</p>`}
-            <p class="ar-n">¿El video es tuyo? Súbelo a YouTube como «No listado»: es gratis y solo lo ve quien tenga el enlace.</p>
+          ${c.tipo === "video" && html`<label class="ar-l">Enlace del video o audio<input class="ar-c" type="url" maxlength="500" placeholder="Pega aquí el enlace" value=${c.video.url} onInput=${(ev) => ponerCont({ url: ev.target.value })}/></label>
+            ${c.video.url.trim() && !fuente && html`<p class="ar-n" style="color:${ROJO};">${avisoEnlace(c.video.url)}</p>`}
+            <p class="ar-n">${(fuente && NOTAS[fuente.tipo]) || NOTAS.youtube}</p>
+            <p class="ar-n">Sirven enlaces de YouTube, Vimeo, Drive, Spotify, Archive.org, Cloudinary, Streamable o un archivo .mp4. Todo se reproduce dentro de la página.</p>
             ${local ? html`<p class="ar-n"><b>Usando un video de este equipo.</b> Sirve para probar aquí; no viaja en el enlace.</p><button class="ar-b ar-sua" style="margin-top:8px;" onClick=${quitarLocal}>Dejar de usarlo</button>` : html`<button class="ar-b ar-sua" style="margin-top:10px;" onClick=${videoLocal}>Probar con un video de este equipo</button>`}`}
         </div>
         <div class="ar-sec"><h2>Reconocimiento con la cámara</h2>
@@ -271,9 +289,9 @@ export default function EditorArte({ sesion, artefactoId, onSalir }) {
         <input class="ar-c" style="margin-top:12px;" readonly aria-label="Enlace" value=${url} onFocus=${(ev) => ev.target.select()}/>
         ${sucio && html`<p class="ar-n" style="color:${ROJO};">Hay cambios que el enlace todavía no muestra.</p>`}
         <div class="ar-fila">${sucio && html`<button class="ar-b ar-prim" disabled=${!!ocupado} onClick=${(ev) => guardar(ev.currentTarget, true)}>Actualizar el enlace</button>`}<a class=${"ar-b " + (sucio ? "ar-sua" : "ar-prim")} href=${"https://wa.me/?text=" + encodeURIComponent(tituloFinal() + "\nAbre el enlace, permite la cámara y apunta a la imagen:\n" + url)} target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="ar-b ar-sua" onClick=${(ev) => copiarConAviso(url, ev.currentTarget)}>Copiar enlace</button><button class="ar-b ar-sua" style="color:${ROJO};" onClick=${borrarEnlace}>Quitar enlace</button></div>`
-        : html`<p class="ar-n" style="font-size:14px;margin:0;">Se crea un enlace para enviar por WhatsApp. Cualquiera que lo tenga podrá ver el nombre, las frases, las preguntas y los videos de YouTube. Las fotos originales no se suben: solo viaja una copia muy pequeña en grises, que la cámara necesita para reconocerlas.</p>
+        : html`<p class="ar-n" style="font-size:14px;margin:0;">Se crea un enlace para enviar por WhatsApp. Cualquiera que lo tenga podrá ver el nombre, las frases, las preguntas y los videos o audios enlazados. Las fotos originales no se suben: solo viaja una copia muy pequeña en grises, que la cámara necesita para reconocerlas.</p>
         <div class="ar-fila"><button class="ar-b ar-prim" disabled=${!!ocupado || !!pendiente || !listas(e).length} onClick=${(ev) => guardar(ev.currentTarget, true)}>${ocupado ? "Creando…" : pendiente ? "Preparando las imágenes…" : "Crear enlace"}</button></div>`}
-      ${faltan.length > 0 && !pendiente && html`<p class="ar-n" style="color:${ROJO};">${faltan.length === 1 ? "Una imagen no saldrá" : faltan.length + " imágenes no saldrán"} en el enlace porque no ${faltan.length === 1 ? "tiene" : "tienen"} nada que mostrar${soloLocal.length ? ". Los videos de tu equipo solo sirven para probar: usa un enlace de YouTube" : ""}.</p>`}
+      ${faltan.length > 0 && !pendiente && html`<p class="ar-n" style="color:${ROJO};">${faltan.length === 1 ? "Una imagen no saldrá" : faltan.length + " imágenes no saldrán"} en el enlace porque no ${faltan.length === 1 ? "tiene" : "tienen"} nada que mostrar${soloLocal.length ? ". Los videos de tu equipo solo sirven para probar: usa un enlace de YouTube o Drive" : ""}.</p>`}
       <div class="ar-fila"><button class="ar-b ar-sua" onClick=${() => setModal(false)}>Cerrar</button></div>
     </div></div>`}
   </div>`;

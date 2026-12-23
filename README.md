@@ -133,7 +133,7 @@ van en milisegundos (`Date.now()`).
 
 `arte/{id}`: `{ duenio, titulo, contenido, huellas, editado }`. Se crea solo al tocar
 **Crear enlace** y se lee sin cuenta con el id exacto. No lleva fotos ni videos: solo
-textos, enlaces de YouTube y la huella de cada imagen (unos 60 a 90 KB, con una copia
+textos, enlaces de video o audio y la huella de cada imagen (unos 60 a 90 KB, con una copia
 pequeña en grises). Necesita publicadas las reglas de `firestore.rules`. La cámara solo
 funciona por `https` (GitHub Pages sirve) o en `localhost`.
 

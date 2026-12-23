@@ -2,7 +2,7 @@
 // Lo usan la vista previa del editor y la página pública (ver.html), por eso no
 // depende de Preact ni de Firebase. Todo texto entra con textContent.
 
-export const TIPOS_CONTENIDO = { frase: "Frase", pregunta: "Pregunta", video: "Video" };
+export const TIPOS_CONTENIDO = { frase: "Frase", pregunta: "Pregunta", video: "Video o audio" };
 export const MOVIMIENTOS = { letras: "Se escribe letra por letra", cae: "Las palabras caen", flota: "Flota", late: "Late" };
 export const FONDOS = { oscuro: "Velo oscuro", claro: "Velo claro", ninguno: "Sin velo" };
 
@@ -21,9 +21,45 @@ export function idYoutube(url) {
 /** Enlace directo a un archivo de video por https. */
 export const esVideoDirecto = (url) => /^https:\/\/[^\s"'<>]+\.(mp4|webm|m4v)(\?[^\s"'<>]*)?$/i.test(String(url || "").trim());
 
+/**
+ * De dónde sale lo que se reproduce: { tipo, nombre, src, id } o null. Todo se
+ * reproduce dentro de la página, nunca en un enlace aparte (ver `marco`).
+ * `tocable` = su reproductor no recibe órdenes: el usuario lo toca para empezar.
+ */
+export function fuenteDe(url) {
+  const u = String(url || "").trim(), yt = idYoutube(u); let m;
+  if (yt) return { tipo: "youtube", nombre: "YouTube", id: yt };
+  if ((m = /^(?:https?:\/\/)?(?:www\.|player\.)?vimeo\.com\/(?:[\w-]+\/){0,3}?(\d{6,12})(?:\/([0-9a-f]{6,}))?(?=[/?#]|$)/i.exec(u))) {
+    const k = m[2] || (/[?&]h=([0-9a-f]{6,})/i.exec(u) || [])[1]; // clave de los videos «No listados»
+    return { tipo: "vimeo", nombre: "Vimeo", src: "https://player.vimeo.com/video/" + m[1] + "?" + (k ? "h=" + k + "&" : "") };
+  }
+  if ((m = /^(?:https?:\/\/)?open\.spotify\.com\/(?:intl-[a-z-]+\/)?(?:embed\/)?(track|episode|show|album|playlist)\/([A-Za-z0-9]{22})(?![A-Za-z0-9])/i.exec(u))) return { tipo: "spotify", nombre: "Spotify", tocable: true, src: "https://open.spotify.com/embed/" + m[1].toLowerCase() + "/" + m[2] };
+  if ((m = /^(?:https?:\/\/)?drive\.google\.com\/(?:a\/[^/]+\/)?(?:file\/(?:u\/\d+\/)?d\/|(?:open|uc)\?(?:[^#\s]*&)?id=)([\w-]{20,80})/i.exec(u))) {
+    const k = /[?&]resourcekey=([\w-]+)/i.exec(u);
+    return { tipo: "drive", nombre: "Drive", tocable: true, src: "https://drive.google.com/file/d/" + m[1] + "/preview" + (k ? "?resourcekey=" + k[1] : "") };
+  }
+  if ((m = /^(?:https?:\/\/)?(?:www\.)?archive\.org\/(?:details|embed)\/([\w.-]+)((?:\/[^\s"'<>?#]+)?)/i.exec(u))) return { tipo: "archive", nombre: "Archive.org", tocable: true, src: "https://archive.org/embed/" + m[1] + m[2] };
+  if ((m = /^(?:https?:\/\/)?(?:www\.)?streamable\.com\/(?:[eo]\/)?(?!(?:login|signup|pricing|settings|videos|support)(?:[/?#]|$))([a-z0-9]{3,12})(?=[/?#]|$)/i.exec(u))) return { tipo: "streamable", nombre: "Streamable", tocable: true, src: "https://streamable.com/e/" + m[1] };
+  // Cloudinary entrega en .mp4 cualquier video subido, aunque el enlace termine en .mov u otro.
+  if ((m = /^(https:\/\/res\.cloudinary\.com\/[^\s"'<>?#]+\/video\/upload\/[^\s"'<>?#]+?)(?:\.(?:mp4|mov|webm|m4v|avi|mkv))?(?:[?#].*)?$/i.exec(u))) return { tipo: "directo", nombre: "Cloudinary", src: m[1] + ".mp4" };
+  return esVideoDirecto(u) ? { tipo: "directo", nombre: "Video", src: u } : null;
+}
+
+/** Reproductor de otra página, encerrado: sin permiso para abrir pestañas ni aplicaciones, ni para cambiar de página. */
+function marco(src, w, h, titulo) {
+  const f = nodo("iframe"); f.title = titulo; f.style.width = w + "px"; f.style.height = h + "px"; f.referrerPolicy = "strict-origin-when-cross-origin";
+  f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; f.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-presentation"); f.src = src;
+  return f;
+}
+/** Órdenes que entiende cada reproductor: seguir, pausar y activar el sonido. */
+const ORDENES = {
+  youtube: (o) => ({ seguir: ["playVideo"], pausar: ["pauseVideo"], sonar: ["unMute", "playVideo"] })[o].map(func => JSON.stringify({ event: "command", func, args: [] })),
+  vimeo: (o) => ({ seguir: [["play"]], pausar: [["pause"]], sonar: [["setMuted", false], ["setVolume", 1], ["play"]] })[o].map(([method, value]) => JSON.stringify({ method, value }))
+};
+
 /** ¿Hay algo que mostrar? (`local` = video elegido en este equipo, solo para probar). */
 export function tieneContenido(c, local = "") {
-  if (c.tipo === "video") return !!(local || idYoutube(c.video.url) || esVideoDirecto(c.video.url));
+  if (c.tipo === "video") return !!(local || fuenteDe(c.video.url));
   return !!c[c.tipo].texto.trim();
 }
 
@@ -71,7 +107,7 @@ function ajustar(caja, el, max, min = 12) {
 
 /**
  * Crea el contenido de una imagen de proporción ar (ancho / alto). Devuelve
- * { el, w, h, entrar, salir, sonido, enSilencio, destruir }; `el` mide w × h y
+ * { el, w, h, entrar, salir, sonido, enSilencio, tocable, destruir }; `el` mide w × h y
  * quien llama lo ubica con transform. opciones: previa (editor), local (URL blob),
  * silencio (iPhone exige empezar sin sonido).
  */
@@ -79,8 +115,9 @@ export function crearContenido(c, ar, { previa = false, local = "", silencio = f
   estilos();
   const L = 720, w = Math.round(ar >= 1 ? L : L * ar), h = Math.round(ar >= 1 ? L / ar : L), el = nodo("div", "av");
   el.style.width = w + "px"; el.style.height = h + "px";
+  const fuente = c.tipo === "video" && !local ? fuenteDe(c.video.url) : null, tocable = !!fuente && !!fuente.tocable;
   let medio = null, callado = silencio || previa, acomodar = () => {}, alEntrar = () => {};
-  const orden = (func) => medio && medio.tagName === "IFRAME" && medio.contentWindow && medio.contentWindow.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*");
+  const orden = (o) => { if (medio && medio.tagName === "IFRAME" && medio.contentWindow && ORDENES[fuente.tipo]) ORDENES[fuente.tipo](o).forEach(m => medio.contentWindow.postMessage(m, "*")); };
 
   if (c.tipo === "frase") {
     const f = c.frase, caja = nodo("div", "av-caja av-" + f.fondo), t = nodo("div", "av-frase av-" + f.movimiento); let n = 0;
@@ -118,16 +155,17 @@ export function crearContenido(c, ar, { previa = false, local = "", silencio = f
     }
     t.append(resp); caja.append(t); el.append(caja); acomodar = letra;
   } else {
-    const caja = nodo("div", "av-video"), id = idYoutube(c.video.url); el.append(caja);
+    const caja = nodo("div", "av-video"); el.append(caja);
     alEntrar = () => {
-      if (medio) { if (medio.tagName === "VIDEO") medio.play().catch(() => {}); else orden("playVideo"); return; }
-      if (!local && id) {
-        // El reproductor de YouTube es horizontal: ocupa todo el ancho posible de la imagen.
-        medio = nodo("iframe"); const aw = Math.min(w, (h * 16) / 9); medio.style.width = aw + "px"; medio.style.height = (aw * 9) / 16 + "px";
-        medio.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen"; medio.referrerPolicy = "strict-origin-when-cross-origin"; medio.title = "Video";
-        medio.src = "https://www.youtube-nocookie.com/embed/" + id + "?playsinline=1&rel=0&enablejsapi=1&loop=1&playlist=" + id + "&autoplay=" + (previa ? 0 : 1) + "&mute=" + (callado ? 1 : 0);
-      } else if (local || esVideoDirecto(c.video.url)) {
-        medio = nodo("video"); medio.src = local || c.video.url.trim(); medio.loop = true; medio.playsInline = true; medio.controls = previa; medio.muted = callado;
+      if (medio) { if (medio.tagName === "VIDEO") medio.play().catch(() => {}); else orden("seguir"); return; }
+      const tipo = fuente ? fuente.tipo : "", ancho = Math.min(w, (h * 16) / 9), solo = previa ? 0 : 1, mudo = callado ? 1 : 0;
+      if (tipo === "spotify") { medio = marco(fuente.src, Math.min(w, 560), h >= 352 ? 352 : 152, "Spotify"); medio.style.background = "transparent"; medio.style.borderRadius = "12px"; }
+      else if (tocable) medio = marco(fuente.src, w, h, fuente.nombre);
+      // YouTube y Vimeo son horizontales: ocupan todo el ancho posible de la imagen.
+      else if (tipo === "youtube") medio = marco("https://www.youtube-nocookie.com/embed/" + fuente.id + "?playsinline=1&rel=0&enablejsapi=1&loop=1&playlist=" + fuente.id + "&autoplay=" + solo + "&mute=" + mudo, ancho, (ancho * 9) / 16, "Video");
+      else if (tipo === "vimeo") medio = marco(fuente.src + "playsinline=1&loop=1&dnt=1&title=0&byline=0&portrait=0&autoplay=" + solo + "&muted=" + mudo, ancho, (ancho * 9) / 16, "Video");
+      else if (local || fuente) {
+        medio = nodo("video"); medio.src = local || fuente.src; medio.loop = true; medio.playsInline = true; medio.controls = previa; medio.muted = callado;
         medio.style.cssText = "width:100%;height:100%;object-fit:contain;background:transparent;";
       }
       if (!medio) return;
@@ -139,9 +177,11 @@ export function crearContenido(c, ar, { previa = false, local = "", silencio = f
     el, w, h, acomodar,
     /** Muestra el contenido desde el comienzo de su movimiento. */
     entrar() { acomodar(); el.classList.remove("av-on"); void el.offsetWidth; el.classList.add("av-on"); alEntrar(); },
-    salir() { if (medio) medio.tagName === "VIDEO" ? medio.pause() : orden("pauseVideo"); },
-    enSilencio: () => !!medio && callado,
-    sonido() { callado = false; if (medio && medio.tagName === "VIDEO") { medio.muted = false; medio.play().catch(() => {}); } else { orden("unMute"); orden("playVideo"); } },
+    tocable,
+    /** Los «tocables» no se pueden pausar desde aquí: se quita el reproductor para que no siga sonando. */
+    salir() { if (tocable && medio) { medio.remove(); medio = null; } if (medio) medio.tagName === "VIDEO" ? medio.pause() : orden("pausar"); },
+    enSilencio: () => !!medio && callado && !tocable,
+    sonido() { callado = false; if (medio && medio.tagName === "VIDEO") { medio.muted = false; medio.play().catch(() => {}); } else orden("sonar"); },
     destruir() { if (medio && medio.tagName === "VIDEO") { medio.pause(); medio.removeAttribute("src"); medio.load(); } el.remove(); medio = null; }
   };
 }

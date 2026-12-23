@@ -9,8 +9,8 @@ import { html, useState, useEffect } from "../lib.js";
 import { db, collection, query, orderBy, limit, onSnapshot, doc, deleteDoc } from "../firebase.js";
 import { css, msDe, haceCuanto } from "../ui.js";
 import { confirmar, notificar, lugar } from "../dialogo.js";
-import { svgLinea, icono } from "../iconos.js?v=20261223h";
-import Editor, { quitarEnlace } from "../arte/editor.js?v=20261223h";
+import { svgLinea, icono } from "../iconos.js?v=20261223j";
+import Editor, { quitarEnlace } from "../arte/editor.js?v=20261223j";
 
 const MESA = "imagenes";
 const FONDO = "oklch(96.6% 0.012 72)", PAPEL = "oklch(99.5% 0.004 75)", BORDE = "oklch(90.5% 0.014 65)", TINTA = "oklch(27% 0.035 45)", TINTA2 = "oklch(47% 0.025 52)", NARANJA = "oklch(62% 0.17 48)";

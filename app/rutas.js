@@ -35,7 +35,7 @@ export const MESAS = [
     tag: "Cámara",
     color: "oklch(58% 0.13 80)",
     band: "linear-gradient(135deg, oklch(82% 0.15 90), oklch(64% 0.14 70))",
-    cargar: () => import("./vistas/mesa-imagenes.js?v=20261223h")
+    cargar: () => import("./vistas/mesa-imagenes.js?v=20261223j")
   },
   {
     id: "actividades",
@@ -48,7 +48,7 @@ export const MESAS = [
 ];
 
 export const RUTAS = {
-  "": { titulo: "Crea+", cargar: () => import("./vistas/inicio.js?v=20261223h") },
+  "": { titulo: "Crea+", cargar: () => import("./vistas/inicio.js?v=20261223j") },
   admin: { titulo: "Administración · Crea+", soloAdmin: true, cargar: () => import("./vistas/admin.js") },
   login: { titulo: "Crea+ · Ingreso", cargar: () => import("./vistas/login.js?v=20261223g") }
 };
