@@ -1,0 +1,99 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logueado() { return request.auth != null; }
+
+    function perfil(uid) {
+      return get(/databases/$(database)/documents/usuarios/$(uid)).data;
+    }
+
+    // ¿El que hace la petición tiene perfil aprobado?
+    function aprobado() {
+      return logueado()
+        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+        && perfil(request.auth.uid).aprobado == true;
+    }
+
+    function esAdmin() {
+      return aprobado() && perfil(request.auth.uid).rol == 'admin';
+    }
+
+    // ---- Perfiles de usuario ----
+    // usuarios/{uid}: { nombre, email, aprobado, rol, creado }
+    match /usuarios/{uid} {
+      // Leer: el propio usuario o un admin. Listar: solo admin (panel).
+      allow get: if logueado() && (request.auth.uid == uid || esAdmin());
+      allow list: if esAdmin();
+
+      // Crear el propio perfil al registrarse: queda pendiente y como docente.
+      // Nadie se autoaprueba ni se hace admin desde el cliente.
+      allow create: if logueado()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nombre', 'email', 'aprobado', 'rol', 'creado'])
+        && request.resource.data.aprobado == false
+        && request.resource.data.rol == 'docente'
+        && request.resource.data.email == request.auth.token.email;
+
+      // Aprobar / bloquear / cambiar rol / eliminar: solo admin.
+      allow update, delete: if esAdmin();
+    }
+
+    // ---- Artefactos creados ----
+    // usuarios/{uid}/artefactos/{id}:
+    //   { titulo, mesa, tipo, contenido, miniatura, creado, editado }
+    // Los lee la franja «Artefactos creados» del Inicio (ordenados por «editado»)
+    // y la lista de cada mesa de taller.
+    //   titulo     nombre del PDF (texto, hasta 120)
+    //   mesa       id de la mesa (p. ej. 'hojas3d')
+    //   tipo       herramienta ('popup3d' = Crear página pop 3D, 'baules' = Baúles de recuerdo,
+    //              'lineas' = Líneas de Tiempo Creativas,
+    //              'murales' = Murales Grupales; mesa 'impresos': 'comic' y 'diagrama')
+    //   contenido  ajustes de edición en JSON. popup3d: recortes y medidas, la
+    //              foto nunca se guarda. baules: medidas, adornos y las fotos
+    //              reducidas (JPEG). lineas: diseño, fichas, textos y formas
+    //              (sin fotos). murales: hojas, diseño, textos y actividades
+    //              (sin fotos). Hasta 850 000 caracteres.
+    //   miniatura  imagen pequeña (data:image/jpeg) para la vista previa.
+    //   creado / editado  milisegundos (número).
+    function artefactoValido(d) {
+      return d.keys().hasOnly(['titulo', 'mesa', 'tipo', 'contenido', 'miniatura', 'creado', 'editado'])
+        && d.keys().hasAll(['titulo', 'mesa', 'tipo', 'editado'])
+        && d.titulo is string && d.titulo.size() <= 120
+        && d.mesa is string && d.mesa.size() <= 40
+        && d.tipo is string && d.tipo.size() <= 40
+        && (!('contenido' in d) || (d.contenido is string && d.contenido.size() <= 850000))
+        && (!('miniatura' in d) || (d.miniatura is string && d.miniatura.size() <= 100000))
+        && (!('creado' in d) || d.creado is number)
+        && d.editado is number;
+    }
+    match /usuarios/{uid}/artefactos/{id} {
+      allow read: if logueado() && (request.auth.uid == uid || esAdmin());
+      allow create, update: if aprobado() && request.auth.uid == uid
+        && artefactoValido(request.resource.data);
+      allow delete: if aprobado() && request.auth.uid == uid;
+    }
+
+    // ---- Datos de trabajo de cada docente (app/data.js) ----
+    match /usuarios/{uid}/datos/{clave} {
+      allow read: if logueado() && (request.auth.uid == uid || esAdmin());
+      allow write: if aprobado() && request.auth.uid == uid;
+    }
+
+    // ---- Plantillas de las mesas de taller (opcional) ----
+    // Las publica el admin; los docentes aprobados las leen.
+    match /plantillas/{id} {
+      allow read: if aprobado();
+      allow write: if esAdmin();
+    }
+
+    // ---- Res Cogitans: aceptación de Términos y Condiciones ----
+    // terminos/{uid}: { nombre, version, aceptado (ms), bienvenida }
+    match /terminos/{uid} {
+      allow read, write: if logueado() && request.auth.uid == uid;
+      allow read: if esAdmin();
+    }
+
+    // Todo lo demás queda denegado por defecto.
+  }
+}

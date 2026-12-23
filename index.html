@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crea+</title>
+<meta name="description" content="Crea+ · Creación de artefactos artesanales de aprendizaje. Res Cogitans.">
+<meta name="theme-color" content="#2a1a10">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+
+<!-- Conexiones y descargas anticipadas: todo empieza en paralelo -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="modulepreload" href="app/main.js?v=20261223e">
+<link rel="modulepreload" href="app/lib.js">
+<link rel="modulepreload" href="vendor/preact.module.js">
+<link rel="modulepreload" href="vendor/hooks.module.js">
+<link rel="modulepreload" href="vendor/htm.module.js">
+<link rel="modulepreload" href="app/session.js">
+<link rel="modulepreload" href="app/data.js">
+<link rel="modulepreload" href="app/firebase.js">
+<link rel="modulepreload" href="app/rutas.js?v=20261223e">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+  html,body{margin:0;min-height:100%;}
+  /* Alto de una pantalla de la app: la ventana menos la barra fija Res Cogitans (44 px). */
+  :root{--alto-vista:calc(100vh - 44px - env(safe-area-inset-bottom, 0px));}
+  @supports (height:100dvh){ :root{--alto-vista:calc(100dvh - 44px - env(safe-area-inset-bottom, 0px));} }
+  html{scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:oklch(78% 0.03 60) transparent;}
+  ::-webkit-scrollbar{width:9px;height:9px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  ::-webkit-scrollbar-thumb{background:oklch(80% 0.03 60);border-radius:9px;border:2px solid transparent;background-clip:padding-box;}
+  ::-webkit-scrollbar-thumb:hover{background:oklch(68% 0.05 55);background-clip:padding-box;}
+  html.sin-margen{scrollbar-gutter:auto;}
+  /* Ingreso: el fondo de la página es el mismo oscuro del ingreso (detrás de la barra inferior). */
+  html.sin-margen,html.sin-margen body{background:oklch(17% 0.03 50);}
+  body{font-family:'Manrope',sans-serif;background:oklch(96.6% 0.012 72);}
+  a{color:inherit;text-decoration:none;}
+  input,select,textarea{font-family:'Manrope',sans-serif;}
+  ::selection{background:oklch(72% 0.14 60 / 0.35);}
+
+</style>
+</head>
+<body>
+  <div id="app"></div>
+  <noscript><p style="text-align:center;font-family:sans-serif;">Crea+ necesita JavaScript activado.</p></noscript>
+  <!-- Res Cogitans: librería del logo animado (solo para «El proyecto» y la ventana de Términos). -->
+  <script src="rc-loader.js?v=1" defer></script>
+  <script type="module" src="app/main.js?v=20261223e"></script>
+</body>
+</html>
