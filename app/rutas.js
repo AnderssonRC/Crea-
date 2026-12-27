@@ -6,8 +6,8 @@
 //      Con `cargar`, la tarjeta del Inicio se vuelve un enlace a index.html#/<id>.
 //
 // `corto` es el nombre en la barra lateral del Inicio.
-// «Artefactos en 3D» (id hojas3d, se conserva por los artefactos guardados), «Impresos creativos» y «Arte con video» (id imagenes) ya están abiertas. Las demás siguen PROVISIONALES:
-// todavía no se ha definido cuántas son ni el objetivo de cada una.
+// «Artefactos en 3D» (id hojas3d, se conserva por los artefactos guardados), «Impresos creativos»,
+// «Arte con video» (id imagenes), «Actividades Grupales» (id actividades) y «Modelos 3D» (id modelos3d) ya están abiertas.
 
 export const MESAS = [
   {
@@ -39,16 +39,26 @@ export const MESAS = [
   },
   {
     id: "actividades",
-    titulo: "Mesa de actividades", corto: "Actividades",
+    titulo: "Mesa de Actividades Grupales", corto: "Actividades grupales",
     descripcion: "Dinámicas, juegos y retos que se viven con las manos y en grupo.",
     tag: "Actividad",
     color: "oklch(46% 0.08 45)",
-    band: "linear-gradient(135deg, oklch(56% 0.09 50), oklch(36% 0.06 40))"
+    band: "linear-gradient(135deg, oklch(56% 0.09 50), oklch(36% 0.06 40))",
+    cargar: () => import("./vistas/mesa-actividades.js?v=20261226b")
+  },
+  {
+    id: "modelos3d",
+    titulo: "Mesa de Modelos 3D", corto: "Modelos 3D",
+    descripcion: "Abre modelos .glb, .stl y .3mf desde tu Google Drive: gíralos, acércalos y muévelos.",
+    tag: "Modelos",
+    color: "oklch(46% 0.1 150)",
+    band: "linear-gradient(135deg, oklch(60% 0.11 145), oklch(40% 0.09 155))",
+    cargar: () => import("./vistas/mesa-modelos3d.js?v=20261226d")
   }
 ];
 
 export const RUTAS = {
-  "": { titulo: "Crea+", cargar: () => import("./vistas/inicio.js?v=20261223j") },
+  "": { titulo: "Crea+", cargar: () => import("./vistas/inicio.js?v=20261226d") },
   admin: { titulo: "Administración · Crea+", soloAdmin: true, cargar: () => import("./vistas/admin.js") },
   login: { titulo: "Crea+ · Ingreso", cargar: () => import("./vistas/login.js?v=20261223g") }
 };

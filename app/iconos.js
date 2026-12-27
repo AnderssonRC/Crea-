@@ -18,6 +18,7 @@ export const TRAZO = {
   manos: "M7 11V6.5a1.5 1.5 0 013 0V11 M10 10V5a1.5 1.5 0 013 0v5 M13 10V6.5a1.5 1.5 0 013 0v6.3c0 4-2.5 7.2-6.2 7.2-2.4 0-3.9-1-5.2-3l-2.1-3.3a1.5 1.5 0 012.5-1.6L7 13.7",
   carrete: "M6 4h12 M6 20h12 M7.5 4v16 M16.5 4v16 M7.5 8l9 2 M7.5 12l9 2 M7.5 16l9 2",
   papel: "M4 6.5l8-3.5 8 3.5-8 3.5z M4 6.5v11l8 3.5 8-3.5v-11 M12 10v11",
+  modelo3d: "M12 6.5l5 2.8v5.7l-5 2.8-5-2.8V9.3z M7 9.3l5 2.8 5-2.8 M12 12.1v5.7 M12 2.5v4 M3 17.3L7 15 M21 17.3L17 15",
   caja: "M3.5 8L12 3.5 20.5 8v8L12 20.5 3.5 16z M3.5 8L12 12.5 20.5 8 M12 12.5v8",
   popup: "M2.5 17.5l9.5 3 9.5-3 M12 20.5v-6 M7 16.5L12 6l5 10.5 M9.4 11.5h5.2",
   qr: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h2.5v2.5H14z M19.5 14H20 M14 19.5v.5 M17 17h3v3h-3z",
@@ -50,5 +51,5 @@ export const TIPO = {
 export const tipoDe = (t) => TIPO[t] || TIPO.otro;
 
 /** Ícono de cada mesa (por id; si no tiene uno propio, una caja). */
-const ICONO_MESA_TRAZO = { hojas3d: "popup", impresos: "pdf", imagenes: "arteVideo", actividades: "manos" };
+const ICONO_MESA_TRAZO = { hojas3d: "popup", impresos: "pdf", imagenes: "arteVideo", actividades: "manos", modelos3d: "modelo3d" };
 export const iconoMesa = (id, t) => icono(ICONO_MESA_TRAZO[id] || "caja", t);

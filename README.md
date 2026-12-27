@@ -41,6 +41,19 @@ app/
     mesa-hojas3d.js   Mesa «Artefactos en 3D» (id hojas3d): menú de herramientas y lo creado
     mesa-impresos.js  «Mesa de impresos creativos» (id impresos): galería para crear y lo guardado
     mesa-imagenes.js  «Mesa de arte con video» (id imagenes)
+    mesa-actividades.js  «Mesa de Actividades Grupales» (id actividades): menú de herramientas
+    mesa-modelos3d.js  «Mesa de Modelos 3D» (id modelos3d): ver modelos .glb, .stl y .3mf
+  modelos3d/
+    config.js         Claves de Google (faltan: ver «Conectar Google Drive»)
+    drive.js          Drive de cada docente: conectar, listar, subir, elegir y bajar
+    visor.js          El modelo en pantalla: girar, acercar, mover, enderezar y animación
+  actividades/codificador/  Herramienta «Codificador de Símbolos»
+    simbolos.js       Los 26 símbolos
+    imagen.js         Mensaje → símbolos y JPG con el alfabeto
+    cifrado.js        El mensaje en símbolos, en pantalla
+    grupal.js         «Crear Actividad Grupal»: una frase por grupo (2 a 20) y PDF con una hoja para cada uno
+    editor.js         Pantalla (modo día / noche)
+    referencia/       Copia del repositorio original (Codificaci-n-Did-ctico); la app no la usa
   arte/               Imagen impresa que muestra una frase, una pregunta o un video
     motor.js          Huella de cada imagen (MindAR, en el navegador)
     visor.js          Cámara: reconoce la imagen y pone encima su contenido
@@ -81,7 +94,8 @@ app/
     vista3d.js        La caja plegándose en 3D (armar / abrir)
     editor.js         Galería de modelos, editor por cara, 3D, hojas, guardar
   rescogitans/        Barra Res Cogitans, bienvenida BETA y Términos
-vendor/               Preact, hooks, htm y Three.js r160 (copias locales); mindar/ (MindAR 1.2.5, MIT)
+vendor/               Preact, hooks, htm y Three.js r160 (copias locales); mindar/ (MindAR 1.2.5, MIT);
+                      three/ (lectores de Three.js r160, MIT; 3MFLoader.js modificado para Bambu Studio)
 firestore.rules       Reglas de seguridad (pegar en la consola de Firebase)
 creamas.png           Logo original (logo-*.png, favicon* salen de aquí)
 ```
@@ -107,6 +121,22 @@ En **Firestore Database → Reglas**, pega el contenido de `firestore.rules` y *
 2. En **Firestore Database → Datos**, abre `usuarios` → tu documento y edita:
    `aprobado` → `true` (booleano) y `rol` → `admin` (texto).
 3. Vuelve a entrar: aparecerá **Administrar usuarios**.
+
+### 4. Conectar Google Drive (Mesa de Modelos 3D)
+En [console.cloud.google.com](https://console.cloud.google.com), con el proyecto **creamas-c15e3** elegido:
+
+1. **APIs y servicios → Biblioteca:** activa **Google Drive API** y **Google Picker API**.
+2. **Google Auth Platform:** completa los datos de la app. Público: **Externo**. En
+   **Acceso a los datos** añade solo el permiso `.../auth/drive.file`.
+3. En **Público**, toca **Publicar aplicación**. En modo de prueba solo entran las cuentas
+   que agregues a mano.
+4. **Clientes → Crear cliente → Aplicación web.** En *Orígenes autorizados de JavaScript*
+   añade `https://anderssonrc.github.io`. Copia el **ID de cliente**, no el secreto.
+5. **APIs y servicios → Credenciales → Crear credenciales → Clave de API.** Restríngela a los
+   sitios `https://anderssonrc.github.io/*` y `https://docs.google.com/*`, y a las dos API del paso 1.
+6. Pega el ID de cliente y la clave en `app/modelos3d/config.js`.
+
+Los modelos quedan en la carpeta **Crea+ Modelos 3D** del Drive de cada docente. No usan Firestore.
 
 ## Publicar en GitHub Pages
 
@@ -139,8 +169,7 @@ funciona por `https` (GitHub Pages sirve) o en `localhost`.
 
 ### Agregar o abrir una mesa
 
-Las mesas actuales son **provisionales** (nombre y objetivo por definir). Para
-abrir una:
+Para abrir una mesa:
 
 1. Crea `app/vistas/mesa-<id>.js` con `export default function Mesa({ sesion }) {…}`.
 2. En su entrada de `MESAS` añade `cargar: () => import("./vistas/mesa-<id>.js")`.

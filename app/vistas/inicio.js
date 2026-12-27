@@ -10,9 +10,9 @@
 import { html, useState, useEffect } from "../lib.js";
 import { db, collection, query, orderBy, limit, onSnapshot } from "../firebase.js";
 import { cerrarSesion } from "../session.js";
-import { MESAS } from "../rutas.js?v=20261223j";
+import { MESAS } from "../rutas.js?v=20261226d";
 import { css, msDe, haceCuanto } from "../ui.js";
-import { svgLinea, icono, TRAZO, tipoDe, iconoMesa } from "../iconos.js?v=20261223j";
+import { svgLinea, icono, TRAZO, tipoDe, iconoMesa } from "../iconos.js?v=20261226c";
 
 /** Cuántos artefactos recientes se muestran en la franja. */
 const MAX_ARTEFACTOS = 40;
