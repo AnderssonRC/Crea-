@@ -94,7 +94,7 @@ function unificar(raiz) {
 }
 
 /** Lee los bytes. Devuelve { objeto, clips, zArriba }. */
-async function leer(buffer, formato, alCrear, alAvanzar) {
+export async function leer(buffer, formato, alCrear, alAvanzar) {
   if (formato === "step" || formato === "iges") return { objeto: await leerCAD(buffer, formato, alCrear, alAvanzar), clips: [], zArriba: true };
   if (formato === "fbx") { const objeto = await leerFBX(buffer); return { objeto, clips: objeto.animations || [], zArriba: false }; }
   if (formato === "obj") {
@@ -138,10 +138,35 @@ function soltar(raiz) {
   });
 }
 
+/** Los movimientos de verdad: sin pistas vacías ni poses fijas. */
+export const movimientos = (clips) => clips.filter(c => c.tracks.length && c.duration > 0);
+
+/** La caja del modelo; si se mueve, la de todo su recorrido (dura, en segundos), para que no se salga de la vista. */
+export function cajaRecorrido(raiz, modelo, mezcla, dura) {
+  const caja = new THREE.Box3();
+  raiz.updateMatrixWorld(true);
+  if (!mezcla) return caja.setFromObject(raiz);
+  const con = [], antes = mezcla.time;
+  let puntos = 0;
+  modelo.traverse(o => { if (o.isSkinnedMesh) { con.push(o); puntos += o.geometry.attributes.position.count; } });
+  const n = puntos > 200000 ? 3 : 12; // con huesos se mide punto por punto
+  for (let i = 0; i < n; i++) {
+    mezcla.setTime(dura * i / n);
+    raiz.updateMatrixWorld(true);
+    for (const o of con) o.computeBoundingBox();
+    caja.expandByObject(raiz);
+  }
+  mezcla.setTime(antes);
+  return caja;
+}
+
+/** Lo que se deforma se sale de la caja de su pose inicial: sin esto desaparece al moverse. */
+export const sinRecorte = (raiz) => raiz.traverse(o => { if (o.isSkinnedMesh || o.morphTargetInfluences) o.frustumCulled = false; });
+
 export class Visor {
   constructor(contenedor) {
     this.cont = contenedor;
-    this.r = new THREE.WebGLRenderer({ antialias: true });
+    this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); // alpha: solo para foto()
     this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.r.toneMapping = THREE.LinearToneMapping; // conserva los colores del archivo
     this.r.toneMappingExposure = 0.45;
@@ -182,9 +207,8 @@ export class Visor {
     if (zArriba) this.giro.rotation.x = -Math.PI / 2; // STL y 3MF traen la altura en Z
     this.giro.add(objeto);
     this.pivote.add(this.giro);
-    // Lo que se deforma se sale de la caja de su pose inicial: sin esto desaparece al moverse.
-    objeto.traverse(o => { if (o.isSkinnedMesh || o.morphTargetInfluences) o.frustumCulled = false; });
-    this.clips = clips.filter(c => c.tracks.length && c.duration > 0); // sin las poses fijas
+    sinRecorte(objeto);
+    this.clips = movimientos(clips);
     // Si ningún movimiento toca lo mismo que otro (una animación por pieza), van todos a la vez.
     const pistas = this.clips.flatMap(c => c.tracks.map(t => t.name));
     const clip = this.clips.length > 1 && new Set(pistas).size === pistas.length ? -1 : 0;
@@ -208,28 +232,10 @@ export class Visor {
   /** Pinta todo el modelo de un color (solo se ofrece si llegó sin color). */
   pintar(color) { for (const m of materiales(this.modelo)) m.color.set(color); this.dibujar(); }
 
-  /** La caja del modelo; si se mueve, la de todo su recorrido, para que no se salga de la vista. */
-  _caja() {
-    const caja = new THREE.Box3();
-    if (!this.mezcla) return caja.setFromObject(this.pivote);
-    const con = [], antes = this.mezcla.time, dura = Math.max(...this.activos.map(c => c.duration));
-    let puntos = 0;
-    this.modelo.traverse(o => { if (o.isSkinnedMesh) { con.push(o); puntos += o.geometry.attributes.position.count; } });
-    const n = puntos > 200000 ? 3 : 12; // con huesos se mide punto por punto
-    for (let i = 0; i < n; i++) {
-      this.mezcla.setTime(dura * i / n);
-      this.pivote.updateMatrixWorld(true);
-      for (const o of con) o.computeBoundingBox();
-      caja.expandByObject(this.pivote);
-    }
-    this.mezcla.setTime(antes);
-    return caja;
-  }
-
   _centrar() {
     this.pivote.scale.setScalar(1); this.pivote.position.set(0, 0, 0);
     this.pivote.updateMatrixWorld(true);
-    const esfera = this._caja().getBoundingSphere(new THREE.Sphere());
+    const esfera = cajaRecorrido(this.pivote, this.modelo, this.mezcla, this.mezcla && Math.max(...this.activos.map(c => c.duration))).getBoundingSphere(new THREE.Sphere());
     if (!(esfera.radius > 0) || !isFinite(esfera.radius)) throw new Error("El modelo no tiene piezas visibles");
     this.pivote.scale.setScalar(1 / esfera.radius);
     this.pivote.position.copy(esfera.center).multiplyScalar(-1 / esfera.radius);
@@ -242,6 +248,24 @@ export class Visor {
     this.c.target.set(0, 0, 0);
     this.cam.position.set(0.55, 0.4, 1).setLength(1.05 / Math.sin(ang));
     this.c.update(); this.dibujar();
+  }
+
+  /** Foto del modelo desde donde se está mirando, sin fondo y sin márgenes: un lienzo de hasta n px. */
+  foto(n = 1500) {
+    const cam = this.cam.clone(), dir = this.cam.position.clone().sub(this.c.target), fondo = this.escena.background, razon = this.r.getPixelRatio();
+    cam.aspect = 1; cam.updateProjectionMatrix();
+    cam.position.copy(dir.setLength(1.05 / Math.sin(THREE.MathUtils.degToRad(FOV / 2)))); cam.lookAt(0, 0, 0);
+    this.escena.background = null; this.r.setClearColor(0x000000, 0); this.r.setPixelRatio(1); this.r.setSize(n, n, false);
+    this.escena.add(cam); this.cam.visible = false; // cada cámara lleva su luz
+    this.r.render(this.escena, cam);
+    const c = document.createElement("canvas"); c.width = c.height = n;
+    const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(this.r.domElement, 0, 0);
+    this.escena.remove(cam); this.cam.visible = true; this.escena.background = fondo; this.r.setPixelRatio(razon); this._tamano();
+    const d = x.getImageData(0, 0, n, n).data; let x0 = n, y0 = n, x1 = -1, y1 = -1;
+    for (let i = 3, p = 0; i < d.length; i += 4, p++) if (d[i] > 8) { const a = p % n, b = (p / n) | 0; if (a < x0) x0 = a; if (a > x1) x1 = a; if (b < y0) y0 = b; if (b > y1) y1 = b; }
+    if (x1 < 0) throw new Error("No se ve el modelo");
+    const f = document.createElement("canvas"); f.width = x1 - x0 + 1; f.height = y1 - y0 + 1; f.getContext("2d").drawImage(c, -x0, -y0);
+    return f;
   }
 
   /** Acuesta o levanta el modelo un cuarto de vuelta. */

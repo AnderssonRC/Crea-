@@ -19,6 +19,7 @@ a GitHub Pages.
 
 ```
 index.html            Contenedor único
+lamina.html           Página pública de las láminas en 3D (la que abre su QR, sin cuenta). No renombrar
 ver.html              Página pública de «Arte con video» (la que abre el celular, sin cuenta)
 app/
   main.js             Arranque, rutas y avisos de error
@@ -47,6 +48,11 @@ app/
     config.js         Claves de Google (faltan: ver «Conectar Google Drive»)
     drive.js          Drive de cada docente: conectar, listar, subir, elegir y bajar
     visor.js          El modelo en pantalla: girar, acercar, mover, enderezar, color y animación
+    lamina.js         «Crear lámina con QR»: editor, publicar, PDF y láminas guardadas
+    lamina-arte.js    El dibujo que reconoce la cámara (mosaico, letras, texto o imagen) y la hoja carta
+    aligerar.js       Cualquier formato → .glb comprimido para el celular (hasta 10 MB)
+    ra.js             Realidad aumentada en el celular; ra-pagina.js es lo que hace lamina.html
+    publico.js        Dirección para bajar sin cuenta un archivo compartido de Drive
     cad.worker.js     STEP e IGES → mallas, aparte de la página
     step-partes.js    Divide un STEP grande para leerlo en paralelo
   actividades/codificador/  Herramienta «Codificador de Símbolos»
@@ -142,6 +148,12 @@ En [console.cloud.google.com](https://console.cloud.google.com), con el proyecto
 6. Pega el ID de cliente y la clave en `app/modelos3d/config.js`.
 
 Los modelos quedan en la carpeta **Crea+ Modelos 3D** del Drive de cada docente. No usan Firestore.
+
+**Láminas con QR:** al crear una, una copia aligerada del modelo («Lámina - …», .glb.gz) va a esa misma
+carpeta, compartida con cualquiera que tenga el enlace. Si se borra o se deja de compartir, la lámina
+impresa deja de funcionar. En Firestore quedan `arte/{id}` (público: título, pasos, id del archivo y huella;
+usa las mismas reglas de «Arte con video») y el artefacto `lamina3d` del docente, con el dibujo para
+reimprimir. La clave de API solo responde desde el sitio publicado: en `localhost` no se pueden crear.
 
 ## Publicar en GitHub Pages
 

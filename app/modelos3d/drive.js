@@ -6,6 +6,7 @@
 // página se vuelve a pedir). Se guarda en el navegador el correo, para no preguntar la cuenta.
 
 import { GOOGLE } from "./config.js?v=20261226e";
+import { urlPublica } from "./publico.js?v=20261227b";
 
 const ALCANCE = "https://www.googleapis.com/auth/drive.file";
 const API = "https://www.googleapis.com/drive/v3/", SUBIR = "https://www.googleapis.com/upload/drive/v3/files";
@@ -127,25 +128,49 @@ async function carpeta() {
   return (await pedir(API + "files?fields=id", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: CARPETA, mimeType: MIME_CARPETA }) })).id;
 }
 
+/** Sube un Blob a una carpeta y devuelve su id. avance recibe de 0 a 1. */
+async function subirUno(blob, nombre, mime, dentro, avance) {
+  avance(0);
+  const r = await ir(SUBIR + "?uploadType=resumable&fields=id", {
+    method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": mime },
+    body: JSON.stringify({ name: nombre, mimeType: mime, parents: [dentro] })
+  });
+  return new Promise((ok, mal) => { // XMLHttpRequest: fetch no avisa el avance de subida
+    const x = new XMLHttpRequest();
+    x.open("PUT", r.headers.get("location"));
+    x.upload.onprogress = (e) => { if (e.lengthComputable) avance(e.loaded / e.total); };
+    x.onload = () => { if (x.status >= 300) return mal(errorDe(x.status, x.responseText)); try { ok(JSON.parse(x.responseText).id); } catch { mal(falla("Google Drive no confirmó la subida. Intenta de nuevo.")); } };
+    x.onerror = () => mal(falla("Se cortó la conexión al subir «" + nombre + "»."));
+    x.send(blob);
+  });
+}
 /** Sube archivos (File) a la carpeta «Crea+ Modelos 3D». alAvanzar(i, de 0 a 1). */
 export async function subir(archivos, alAvanzar) {
   const dentro = await carpeta();
-  for (let i = 0; i < archivos.length; i++) {
-    const f = archivos[i], mime = MIME[formatoDe(f.name)] || "application/octet-stream";
-    alAvanzar(i, 0);
-    const r = await ir(SUBIR + "?uploadType=resumable&fields=id", {
-      method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": mime },
-      body: JSON.stringify({ name: f.name, mimeType: mime, parents: [dentro] })
-    });
-    await new Promise((ok, mal) => { // XMLHttpRequest: fetch no avisa el avance de subida
-      const x = new XMLHttpRequest();
-      x.open("PUT", r.headers.get("location"));
-      x.upload.onprogress = (e) => { if (e.lengthComputable) alAvanzar(i, e.loaded / e.total); };
-      x.onload = () => (x.status < 300 ? ok() : mal(errorDe(x.status, x.responseText)));
-      x.onerror = () => mal(falla("Se cortó la conexión al subir «" + f.name + "»."));
-      x.send(f);
-    });
+  for (let i = 0; i < archivos.length; i++) { const f = archivos[i]; await subirUno(f, f.name, MIME[formatoDe(f.name)] || "application/octet-stream", dentro, (p) => alAvanzar(i, p)); }
+}
+
+/* ---------- láminas: el modelo aligerado, compartido con enlace ---------- */
+/** Sube los bytes .glb.gz. Termina en .gz: así no sale entre los modelos de la mesa. */
+export const subirLamina = async (bytes, titulo, avance) => subirUno(new Blob([bytes], { type: "application/gzip" }), "Lámina - " + titulo + " (no borrar).glb.gz", "application/gzip", await carpeta(), avance);
+/** Cualquiera con el enlace puede leerlo. Solo se usa con los archivos de las láminas. */
+export async function compartir(id) {
+  try { await ir(API + "files/" + encodeURIComponent(id) + "/permissions?fields=id", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role: "reader", type: "anyone" }) }); }
+  catch (e) { if (!/\(40[03]/.test(e.message)) throw e; console.error(e); throw falla("Tu cuenta de Google no permite compartir archivos con quien no es de tu institución. Desconecta Drive y usa una cuenta personal."); }
+}
+/** ¿Lo puede bajar un celular sin cuenta? Se comprueba antes de imprimir; Google a veces tarda unos segundos. */
+export async function comprobar(id, bytes) {
+  for (let i = 0; i < 5; i++) {
+    if (i) await new Promise(r => setTimeout(r, 1500 * i));
+    try { const r = await fetch(urlPublica(id), { cache: "no-store" }); if (r.ok && (await r.arrayBuffer()).byteLength === bytes) return; console.warn("Lámina sin cuenta:", r.status); } catch (e) { console.warn(e); }
   }
+  throw falla("El modelo se subió, pero Google todavía no deja abrirlo sin cuenta. Espera un minuto y vuelve a intentarlo.");
+}
+/** Deja de compartirlo y lo manda a la papelera. */
+export async function retirar(id) {
+  const f = API + "files/" + encodeURIComponent(id);
+  await ir(f + "/permissions/anyoneWithLink", { method: "DELETE" }).catch(e => console.warn(e));
+  await ir(f, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ trashed: true }) });
 }
 
 /** Ventana de Drive para elegir modelos que ya estaban allí. Resuelve cuando se cierra: lista elegida. */

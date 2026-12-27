@@ -20,17 +20,6 @@
   main button.otro,a.b{background:none;color:#ffd08a;border:2px solid #7a5230;font-size:16px;padding:12px 20px;}
   button:disabled{opacity:.5;cursor:default;} :is(button,a):focus-visible{outline:3px solid #ffd08a;outline-offset:3px;}
   [hidden]{display:none !important;} #error{color:#ffb9a6;font-weight:700;} small{margin-top:30px;font-size:13px;color:#bda58f;}
-
-  .ra{position:fixed;inset:0;overflow:hidden;background:#120b07;touch-action:none;user-select:none;-webkit-user-select:none;}
-  .ra video,.ra canvas{position:absolute;left:0;top:0;max-width:none;}
-  .ra.pantalla{background:#f1e9de;} .ra.pantalla video{visibility:hidden;}
-  .ra .guia{position:absolute;left:50%;top:42%;width:min(78vw,52vh);aspect-ratio:1;transform:translate(-50%,-50%);border:3px dashed #fffaf2;border-radius:18px;box-sizing:border-box;pointer-events:none;}
-  .ra.viendo .guia,.ra.pantalla .guia{display:none;}
-  .ra .pie{position:absolute;left:0;right:0;bottom:0;padding:12px 12px calc(14px + env(safe-area-inset-bottom,0px));background:rgba(29,17,10,.88);display:flex;flex-direction:column;gap:9px;}
-  .ra .rotulo{text-align:center;font-size:17px;font-weight:700;line-height:1.3;}
-  .ra .fila{display:flex;gap:8px;justify-content:center;}
-  .ra .fila button{flex:1 1 0;max-width:210px;min-height:46px;padding:6px 8px;font-size:15px;line-height:1.15;background:#fffaf2;color:#2a1d14;}
-  .ra .fila button.suave{background:none;color:#ffd08a;border:1.5px solid #7a5230;}
 </style>
 </head>
 <body>
@@ -45,6 +34,6 @@
   <small>Crea+ · Res Cogitans</small>
 </main>
 <noscript>Esta página necesita JavaScript activado.</noscript>
-<script type="module" src="ra.js?v=20261227a"></script>
+<script type="module" src="ra.js?v=20261227b"></script>
 </body>
 </html>

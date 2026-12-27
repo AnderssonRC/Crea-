@@ -1,14 +1,17 @@
 // mesa-modelos3d.js — «Mesa de Modelos 3D» (id modelos3d): ver modelos GLB, STEP, 3MF, STL y otros.
 //
 //   #/modelos3d       → los modelos del Drive del docente, o uno del equipo
-//   #/modelos3d/ver   → el modelo abierto (al recargar vuelve a la lista)
-// Los archivos viven en el Drive de cada docente (app/modelos3d/drive.js); nada va a Firestore.
+//   #/modelos3d/ver   → el modelo abierto (al recargar vuelve a la lista); desde ahí, «Crear lámina»
+//   #/modelos3d/lamina3d?a=<id> → una lámina guardada, para volver a imprimirla
+// Los archivos viven en el Drive de cada docente (app/modelos3d/drive.js); los modelos no van a Firestore.
 
 import { html, useState, useEffect, useRef } from "../lib.js";
 import { css, haceCuanto } from "../ui.js";
-import { notificar, lugar } from "../dialogo.js";
-import { svgLinea, icono } from "../iconos.js?v=20261226c";
-import * as Drive from "../modelos3d/drive.js?v=20261226e";
+import { confirmar, avisar, notificar, lugar } from "../dialogo.js";
+import { db, collection, query, orderBy, limit, onSnapshot } from "../firebase.js";
+import { svgLinea, icono } from "../iconos.js?v=20261227b";
+import * as Drive from "../modelos3d/drive.js?v=20261227b";
+import Lamina, { ajustesNuevos, eliminarLamina, TIPO } from "../modelos3d/lamina.js?v=20261227b";
 
 const INICIO = "#/modelos3d", VER = "#/modelos3d/ver", ACEPTA = Drive.EXTENSIONES.join(","), MAX_MB = 200;
 const FONDO = "oklch(96.6% 0.012 72)", PAPEL = "oklch(99.5% 0.004 75)", BORDE = "oklch(90.5% 0.014 65)", TINTA = "oklch(27% 0.035 45)", TINTA2 = "oklch(47% 0.025 52)", VERDE = "oklch(42% 0.1 150)", ROJO = "oklch(48% 0.16 25)";
@@ -27,6 +30,9 @@ css("v-mesa-modelos3d", `
   .m3-item{width:100%;display:flex;align-items:center;gap:13px;padding:14px;text-align:left;background:${PAPEL};border:1px solid ${BORDE};border-radius:12px;font-family:inherit;color:${TINTA};cursor:pointer;box-sizing:border-box;} .m3-item:hover{border-color:${VERDE};}
   .m3-item>span:first-child{display:flex;flex:none;color:${VERDE};} .m3-item>span:last-child{min-width:0;}
   .m3-item b{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .m3-item small{font-size:12.5px;color:${TINTA2};}
+  .m3-lams{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:14px;margin-top:16px;}
+  .m3-lam{border:1px solid ${BORDE};border-radius:12px;overflow:hidden;background:${PAPEL};} .m3-lam:hover{border-color:${VERDE};} .m3-lam img,.m3-lam a>span{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:1;object-fit:cover;color:${VERDE};}
+  .m3-lam div{display:flex;align-items:center;gap:4px;padding:9px 6px 9px 12px;} .m3-lam b{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .m3-lam button{display:flex;border:none;background:none;color:${TINTA2};padding:8px;border-radius:8px;cursor:pointer;} .m3-lam button:hover{color:${ROJO};}
   .m3 .m3-error{color:${ROJO};font-weight:700;margin-top:14px;}
   .m3.suelta{outline:3px dashed ${VERDE};outline-offset:-12px;}
   .m3 :is(a,button):focus-visible{outline:3px solid oklch(45% 0.1 45);outline-offset:2px;}
@@ -45,6 +51,7 @@ css("v-mesa-modelos3d", `
 const FLECHA = svgLinea(html`<path d="M15 18l-6-6 6-6"/>`, 17);
 const peso = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
 const enVer = () => location.hash === VER;
+const laminaDe = () => { const m = new RegExp("^" + INICIO + "/" + TIPO + "\\?a=([\\w-]+)").exec(location.hash); return m ? m[1] : ""; };
 
 /** "" si el archivo se puede abrir; si no, la razón. */
 function reparo(f) {
@@ -53,7 +60,7 @@ function reparo(f) {
 }
 
 /* ---------- el modelo abierto ---------- */
-function Modelo({ m, onSalir }) {
+function Modelo({ m, sesion, onSalir }) {
   const zona = useRef(null), lienzo = useRef(null), visor = useRef(null);
   const [aviso, setAviso] = useState("Abriendo…");
   const [error, setError] = useState("");
@@ -62,6 +69,8 @@ function Modelo({ m, onSalir }) {
   const [juntos, setJuntos] = useState(false); // sus movimientos no se estorban entre sí
   const [andando, setAndando] = useState(true);
   const [color, setColor] = useState("");
+  const [origen, setOrigen] = useState(null), [foto, setFoto] = useState(null); // foto = la lámina está abierta
+  const [ajustes, setAjustes] = useState(() => ajustesNuevos(m.nombre));
 
   useEffect(() => {
     let vivo = true;
@@ -69,7 +78,7 @@ function Modelo({ m, onSalir }) {
     (async () => {
       try {
         const [{ Visor }, datos] = await Promise.all([
-          import("../modelos3d/visor.js?v=20261227a"),
+          import("../modelos3d/visor.js?v=20261227b"),
           m.archivo ? m.archivo.arrayBuffer() : Drive.bajar(m, (p) => vivo && setAviso("Descargando de tu Drive… " + Math.round(p * 100) + " %"), corte.signal)
         ]);
         if (!vivo) return;
@@ -79,7 +88,7 @@ function Modelo({ m, onSalir }) {
         try { visor.current = new Visor(lienzo.current); }
         catch (e) { console.error(e); throw Object.assign(new Error("Este navegador no pudo iniciar el 3D."), { codigo: "3d" }); }
         const r = await visor.current.cargar(datos, Drive.formatoDe(m.nombre), (p) => vivo && setAviso("Armando el modelo… " + Math.round(p * 100) + " %"));
-        if (vivo) { setClips(r.clips); setClip(r.clip); setJuntos(r.clip < 0); setColor(r.color); setAviso(""); }
+        if (vivo) { setOrigen({ visor: visor.current, datos, formato: Drive.formatoDe(m.nombre), clips: r.clips, clip: r.clip }); setClips(r.clips); setClip(r.clip); setJuntos(r.clip < 0); setColor(r.color); setAviso(""); }
       } catch (e) {
         if (!vivo) return;
         console.error(e);
@@ -92,8 +101,15 @@ function Modelo({ m, onSalir }) {
 
   const listo = !aviso && !error;
   const pantalla = () => (document.fullscreenElement ? document.exitFullscreen() : zona.current.requestFullscreen().catch(() => {}));
-  return html`<div class="m3v">
-    <div class="m3v-cab"><button class="m3-volver" onClick=${onSalir}>${FLECHA} Modelos</button><h1 title=${m.nombre}>${m.nombre}</h1></div>
+  function lamina(ev) {
+    try { const f = visor.current.foto(); visor.current.animar(false); setFoto(f); }
+    catch (e) { console.error(e); notificar("No se pudo tomar la foto del modelo", lugar(ev), "error"); }
+  }
+  const volver = () => { setFoto(null); if (clips.length) visor.current.animar(andando); };
+  // El visor sigue vivo, escondido, mientras se arma la lámina: así se vuelve a él para cambiar el ángulo.
+  return html`${origen && (foto || origen.usada) && html`<div hidden=${!foto}><${Lamina} sesion=${sesion} origen=${origen} foto=${foto || origen.usada} a=${ajustes} ponerA=${setAjustes} tono=${color} onAngulo=${() => { origen.usada = foto; volver(); }}/></div>`}
+  <div class="m3v" style=${foto ? "display:none;" : ""}>
+    <div class="m3v-cab"><button class="m3-volver" onClick=${onSalir}>${FLECHA} Modelos</button><h1 title=${m.nombre}>${m.nombre}</h1>${listo && html`<button class="m3-b fuerte" onClick=${lamina}>Crear lámina con QR</button>`}</div>
     <div class="m3v-zona" ref=${zona}>
       <div class="m3v-lienzo" ref=${lienzo} role="img" aria-label=${"Modelo 3D " + m.nombre}></div>
       ${!listo && html`<div class=${"m3v-aviso" + (error ? " mal" : "")} role="status">${error || aviso}</div>`}
@@ -125,10 +141,24 @@ export default function MesaModelos3D({ sesion }) {
   const [error, setError] = useState("");
   const [suelta, setSuelta] = useState(false);
   const local = useRef(null), subida = useRef(null);
+  const [lam, setLam] = useState(laminaDe), [laminas, setLaminas] = useState([]);
+  useEffect(() => {
+    if (!db) return;
+    return onSnapshot(query(collection(db, "usuarios", uid, "artefactos"), orderBy("editado", "desc"), limit(200)),
+      (s) => setLaminas(s.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => x.tipo === TIPO)), (e) => console.error("Láminas:", e));
+  }, [uid]);
+  async function borrarLamina(ev, l) {
+    const ancla = lugar(ev);
+    if (!(await confirmar({ titulo: "¿Eliminar la lámina «" + l.titulo + "»?", mensaje: "Las copias impresas dejarán de funcionar.", aceptar: "Eliminar", peligro: true }))) return;
+    try {
+      if (await eliminarLamina(uid, l, laminas)) notificar("Lámina eliminada", ancla);
+      else avisar("Como Drive no está conectado, el archivo «Lámina - " + l.titulo + "» quedó en la carpeta «Crea+ Modelos 3D» de tu Drive. Puedes borrarlo allí.", "Lámina eliminada");
+    } catch (e) { console.error(e); notificar("No se pudo eliminar. Revisa tu conexión.", ancla, "error"); }
+  }
 
   useEffect(() => {
     if (enVer()) location.replace(INICIO); // recargó con un modelo abierto: ya no está en memoria
-    const f = () => { setVer(enVer()); if (!enVer()) setAbierto(null); };
+    const f = () => { setLam(laminaDe()); setVer(enVer()); if (!enVer()) setAbierto(null); };
     window.addEventListener("hashchange", f);
     return () => window.removeEventListener("hashchange", f);
   }, []);
@@ -177,13 +207,14 @@ export default function MesaModelos3D({ sesion }) {
   };
   const olvidar = () => { Drive.olvidar(uid); setUnido(false); setLista(null); setError(""); };
 
-  if (ver && abierto) return html`<${Modelo} m=${abierto} onSalir=${() => { location.hash = INICIO; }}/>`;
+  if (lam) return html`<${Lamina} key=${lam} sesion=${sesion} artefactoId=${lam} onSalir=${() => { location.hash = INICIO; }}/>`;
+  if (ver && abierto) return html`<${Modelo} m=${abierto} sesion=${sesion} onSalir=${() => { location.hash = INICIO; }}/>`;
 
   const soltar = (e) => { e.preventDefault(); setSuelta(false); abrirLocal(e.dataTransfer.files[0]); };
   return html`<div class=${"m3" + (suelta ? " suelta" : "")} onDragOver=${(e) => { e.preventDefault(); setSuelta(true); }} onDragLeave=${(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSuelta(false); }} onDrop=${soltar}><main>
     <a class="m3-volver" href="#/">${FLECHA} Inicio</a>
     <h1>Mesa de Modelos 3D</h1>
-    <p>Abre modelos hechos con Claude o con cualquier otro programa, en GLB, STEP, 3MF, STL, IGES, OBJ, PLY o FBX. Los GLB y FBX con movimiento se ven animados.</p>
+    <p>Abre modelos hechos con Claude o con cualquier otro programa, en GLB, STEP, 3MF, STL, IGES, OBJ, PLY o FBX. Los GLB y FBX con movimiento se ven animados. Con el modelo abierto puedes crear una lámina con QR: al apuntarle con el celular, el modelo aparece encima.</p>
     <div class="m3-fila">
       <button class="m3-b" onClick=${() => local.current.click()}>Abrir desde este equipo</button>
       <input ref=${local} type="file" accept=${ACEPTA} hidden onChange=${(e) => { const f = e.target.files[0]; e.target.value = ""; abrirLocal(f); }}/>
@@ -209,5 +240,8 @@ export default function MesaModelos3D({ sesion }) {
             <span>${icono("modelo3d", 30)}</span><span><b>${m.nombre}</b><small>${[Drive.formatoDe(m.nombre).toUpperCase(), m.peso ? peso(m.peso) : "", haceCuanto(m.fecha)].filter(Boolean).join(" · ")}</small></span></button></li>`)}</ul>`
           : html`<p style="margin-top:16px;">Aún no hay modelos. Sube uno o elígelo de tu Drive.</p>`)}`}
     </section>
+    ${laminas.length > 0 && html`<section class="m3-caja" aria-label="Láminas"><h2>Tus láminas</h2>
+      <div class="m3-lams">${laminas.map(l => html`<div key=${l.id} class="m3-lam"><a href=${INICIO + "/" + TIPO + "?a=" + l.id} aria-label=${"Abrir la lámina " + l.titulo}>${l.miniatura ? html`<img src=${l.miniatura} alt="" loading="lazy"/>` : html`<span>${icono("modelo3d", 40)}</span>`}</a>
+        <div><b title=${l.titulo}>${l.titulo}</b><button title="Eliminar" aria-label=${"Eliminar la lámina " + l.titulo} onClick=${(ev) => borrarLamina(ev, l)}>${svgLinea(html`<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/>`, 17)}</button></div></div>`)}</div></section>`}
   </main></div>`;
 }
