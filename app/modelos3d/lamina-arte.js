@@ -79,7 +79,12 @@ export function dibujar(o, foto, imagen) {
 
 export const pasosHoja = (pared) => ["Escanea el código con la cámara del celular.", "Toca «Abrir la cámara» y da permiso.", pared ? "Apunta al dibujo, de frente a la lámina." : "Pon la lámina en la mesa y apunta al dibujo."];
 
-/** La hoja completa, a k píxeles por cm. d = { titulo, frase, dibujo, enlace, pared }. */
+/** A grises con el promedio de los tres colores: es la misma cuenta que hace la cámara, así la reconoce igual que a color. */
+function aGrises(l) {
+  const c = l.getContext("2d");
+  for (let y = 0; y < l.height; y += 256) { const h = Math.min(256, l.height - y), i = c.getImageData(0, y, l.width, h), d = i.data; for (let k = 0; k < d.length; k += 4) d[k] = d[k + 1] = d[k + 2] = (d[k] + d[k + 1] + d[k + 2]) / 3; c.putImageData(i, 0, y); }
+}
+/** La hoja completa, a k píxeles por cm. d = { titulo, frase, dibujo, enlace, pared, gris }. */
 export function hojaLamina(d, k) {
   const l = document.createElement("canvas"), c = l.getContext("2d"); l.width = Math.round(HOJA.w * k); l.height = Math.round(HOJA.h * k);
   c.fillStyle = "#fff"; c.fillRect(0, 0, l.width, l.height); c.imageSmoothingQuality = "high";
@@ -95,5 +100,6 @@ export function hojaLamina(d, k) {
   pasosHoja(d.pared).forEach((t, i) => { c.font = "700 " + 0.46 * k + "px Manrope, Arial, sans-serif"; c.fillText(i + 1 + ".", 7.3 * k, (23.1 + i * 0.85) * k); c.font = "500 " + 0.46 * k + "px Manrope, Arial, sans-serif"; c.fillText(t, 8.1 * k, (23.1 + i * 0.85) * k); });
   c.fillStyle = "#5c4636"; c.font = "500 " + 0.35 * k + "px Manrope, Arial, sans-serif"; c.fillText("Un dedo gira el modelo; dos dedos lo agrandan.", 7.3 * k, 25.75 * k);
   pieMarca(c, k, HOJA);
+  if (d.gris) aGrises(l);
   return l;
 }

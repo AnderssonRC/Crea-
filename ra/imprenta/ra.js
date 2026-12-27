@@ -2,7 +2,7 @@
 //   imprenta.glb.gz  el modelo, comprimido para gastar menos datos
 //   huella.txt       lo que reconoce la cámara; sale del dibujo de lamina.pdf (si cambia, hay que reimprimir)
 
-import { portada } from "../../app/modelos3d/ra.js?v=20261227b";
+import { portada } from "../../app/modelos3d/ra.js?v=20261227d";
 
 const NOMBRES = ["Entintar los tipos", "Cerrar la frasqueta", "Cerrar el tímpano", "Meter el carro", "Tirar de la barra",
   "Soltar la barra", "Sacar el carro", "Abrir el tímpano", "Abrir la frasqueta", "Retirar la hoja"]; // con tildes: el archivo no las trae

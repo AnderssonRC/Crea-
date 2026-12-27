@@ -59,7 +59,10 @@ function redondear(json, bin) {
     const b = json.bufferViews[ac.bufferView], nc = { VEC2: 2, VEC3: 3, VEC4: 4 }[ac.type], salto = b.byteStride || nc * 4, ini = (b.byteOffset || 0) + (ac.byteOffset || 0);
     const v = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
     let s = paso;
-    if (!s) { const g = Math.max(...ac.max.map((x, i) => x - ac.min[i])); if (!(g > 0)) continue; s = 2 ** Math.floor(Math.log2(g / 32768)); }
+    if (!s) { // se mide aquí: hay archivos que no traen min y max
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < ac.count; i++) for (let k = 0; k < 3; k++) { const x = v.getFloat32(ini + i * salto + k * 4, true); if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
+      const g = Math.max(...hi.map((x, i) => x - lo[i])); if (!(g > 0 && g < Infinity)) continue; s = 2 ** Math.floor(Math.log2(g / 32768)); }
     for (let i = 0; i < ac.count; i++) for (let k = 0; k < nc; k++) { const o = ini + i * salto + k * 4; v.setFloat32(o, Math.round(v.getFloat32(o, true) / s) * s, true); }
   }
 }
@@ -80,6 +83,10 @@ async function aligerarGLB(buffer) {
 
 /* ---------- unir y simplificar ---------- */
 const TEXTURAS = ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap", "alphaMap"];
+/** Texturas que no llegaron a cargar: el conversor no puede con ellas y el modelo se ve sin color igual. */
+function sinRotas(raiz) {
+  raiz.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) for (const k of TEXTURAS) { const i = m[k] && m[k].image; if (m[k] && !(i && (i.width || i.naturalWidth || i.data))) { m[k] = null; m.needsUpdate = true; } } });
+}
 /** ¿Se puede unir? Solo mallas quietas y sin texturas. */
 function unible(raiz) {
   let si = true, n = 0;
@@ -139,10 +146,14 @@ async function simplificar(piezas) {
 async function convertir(raiz, clips, facetado) {
   const { GLTFExporter } = await import("../../vendor/three/GLTFExporter.js");
   let que = raiz, piezas = null;
+  sinRotas(raiz);
   if (!clips.length && unible(raiz)) {
-    piezas = await unir(raiz, facetado); await simplificar(piezas);
-    que = new THREE.Group();
-    for (const { m, g } of piezas) que.add(new THREE.Mesh(g, m));
+    try {
+      piezas = await unir(raiz, facetado);
+      try { await simplificar(piezas); } catch (e) { console.warn("Simplificar:", e); }
+      que = new THREE.Group();
+      for (const { m, g } of piezas) que.add(new THREE.Mesh(g, m));
+    } catch (e) { console.warn("Unir piezas:", e); que = raiz; piezas = null; } // va como está
   }
   try { return await new GLTFExporter().parseAsync(que, { binary: true, animations: clips, onlyVisible: false }); }
   finally { if (piezas) piezas.forEach(p => p.g.dispose()); } // los materiales son los del visor: no se tocan
@@ -151,9 +162,10 @@ async function convertir(raiz, clips, facetado) {
 /** Modelo abierto en el visor → bytes .glb.gz para el celular. `datos` = el archivo original. */
 export async function prepararModelo(visor, datos, formato) {
   let glb = formato === "glb" ? datos : await convertir(visor.modelo, visor.clips, formato === "stl"), gz = await comprimir(glb);
-  if (gz.length > PESO_REDONDEAR) { const b = await aligerarGLB(glb), z = await comprimir(b); if (z.length < gz.length) { glb = b; gz = z; } }
-  if (gz.length > PESO_BIEN && formato === "glb" && !visor.clips.length && unible(visor.modelo)) { // muchas piezas o triángulos
-    const z = await comprimir(await aligerarGLB(await convertir(visor.modelo, [], false))); if (z.length < gz.length) gz = z;
-  }
+  /** Aligerar es una mejora: si falla, sirve lo que ya hay. */
+  const probar = async (hacer) => { try { const b = await hacer(), z = await comprimir(b); if (z.length < gz.length) { glb = b; gz = z; } } catch (e) { console.warn("Aligerar:", e); } };
+  if (gz.length > PESO_REDONDEAR) await probar(() => aligerarGLB(glb));
+  if (gz.length > PESO_BIEN && formato === "glb" && !visor.clips.length && unible(visor.modelo)) // muchas piezas o triángulos
+    await probar(async () => aligerarGLB(await convertir(visor.modelo, [], false)));
   return gz;
 }

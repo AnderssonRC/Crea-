@@ -7,6 +7,27 @@ import { RoomEnvironment } from "../../vendor/three/RoomEnvironment.js";
 
 const FOV = 35;
 
+/* ---------- luz: la misma en la mesa, en la foto de la lámina y en el celular ---------- */
+// Curva de color: deja los colores del archivo como son y solo recoge los blancos, para que no se quemen.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace("vec3 CustomToneMapping( vec3 color ) { return color; }", `vec3 CustomToneMapping( vec3 color ) {
+  color *= toneMappingExposure;
+  float p = max( color.r, max( color.g, color.b ) ); if ( p < 0.6 ) return color;
+  float n = 1.0 - 0.16 / ( p - 0.2 ); color *= n / p;
+  return mix( color, vec3( n ), 1.0 - 1.0 / ( 0.15 * ( p - n ) + 1.0 ) );
+}`);
+export function prepararLuz(r) {
+  r.toneMapping = THREE.CustomToneMapping; r.toneMappingExposure = 0.36;
+  r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+}
+/** Luz principal con sombra; radio = tamaño del modelo alrededor del punto al que apunta. */
+export function crearSol(radio, lado) {
+  const sol = new THREE.DirectionalLight(0xffffff, 2.3), k = sol.shadow.camera;
+  sol.castShadow = true; sol.shadow.mapSize.set(lado, lado); sol.shadow.bias = -0.0006; sol.shadow.normalBias = radio * 0.012; sol.shadow.radius = 3;
+  k.left = k.bottom = -radio; k.right = k.top = radio; k.near = 0.01; k.far = 30;
+  return sol;
+}
+export const conSombras = (raiz) => raiz.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+
 const NEUTRO = "#b9bec4"; // gris para lo que llega sin color
 
 /** STEP e IGES: los convierte cad.worker.js. Un STEP grande se lee por partes, en varios
@@ -168,8 +189,7 @@ export class Visor {
     this.cont = contenedor;
     this.r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); // alpha: solo para foto()
     this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.r.toneMapping = THREE.LinearToneMapping; // conserva los colores del archivo
-    this.r.toneMappingExposure = 0.45;
+    prepararLuz(this.r);
     this.r.domElement.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:grab;";
     contenedor.appendChild(this.r.domElement);
 
@@ -180,8 +200,8 @@ export class Visor {
     this.escena.environment = this.entorno.texture;
     soltar(cuarto); pm.dispose();
     this.cam = new THREE.PerspectiveCamera(FOV, 1, 0.01, 100);
-    const sol = new THREE.DirectionalLight(0xffffff, 1.4);
-    sol.position.set(-1, 2, 1.5);
+    const sol = crearSol(1.05, 2048);
+    sol.position.set(-2.6, 2.8, 0.4);
     this.cam.add(sol); // la luz acompaña la mirada: nunca queda un lado negro
     this.escena.add(this.cam);
 
@@ -207,7 +227,7 @@ export class Visor {
     if (zArriba) this.giro.rotation.x = -Math.PI / 2; // STL y 3MF traen la altura en Z
     this.giro.add(objeto);
     this.pivote.add(this.giro);
-    sinRecorte(objeto);
+    sinRecorte(objeto); conSombras(objeto);
     this.clips = movimientos(clips);
     // Si ningún movimiento toca lo mismo que otro (una animación por pieza), van todos a la vez.
     const pistas = this.clips.flatMap(c => c.tracks.map(t => t.name));

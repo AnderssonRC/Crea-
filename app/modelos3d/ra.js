@@ -11,6 +11,8 @@ const CSS = `
 .ra{position:fixed;inset:0;overflow:hidden;background:#120b07;touch-action:none;user-select:none;-webkit-user-select:none;}
 .ra video,.ra canvas{position:absolute;left:0;top:0;max-width:none;}
 .ra.pantalla{background:#f1e9de;} .ra.pantalla video{visibility:hidden;}
+.ra .aviso{position:absolute;left:50%;top:calc(14px + env(safe-area-inset-top,0px));transform:translateX(-50%);width:max-content;max-width:88vw;box-sizing:border-box;padding:9px 16px;border-radius:22px;background:rgba(29,17,10,.85);font-size:15px;font-weight:700;text-align:center;pointer-events:none;opacity:0;transition:opacity .3s;}
+.ra.suelta .aviso{opacity:1;} .ra.pantalla .aviso{opacity:0;}
 .ra .guia{position:absolute;left:50%;top:42%;width:min(78vw,52vh);aspect-ratio:1;transform:translate(-50%,-50%);border:3px dashed #fffaf2;border-radius:18px;box-sizing:border-box;pointer-events:none;}
 .ra.viendo .guia,.ra.pantalla .guia{display:none;}
 .ra .pie{position:absolute;left:0;right:0;bottom:0;padding:12px 12px calc(14px + env(safe-area-inset-bottom,0px));background:rgba(29,17,10,.88);display:flex;flex-direction:column;gap:9px;}
@@ -35,7 +37,7 @@ let listo = null;
 const traerModelo = (url, avance) => (listo = listo || (async () => {
   const [THREE, { OrbitControls }, { RoomEnvironment }, V, r] = await Promise.all([
     import("../../vendor/three.module.min.js"), import("../../vendor/three/OrbitControls.js"), import("../../vendor/three/RoomEnvironment.js"),
-    import("./visor.js?v=20261227b"), fetch(url)]);
+    import("./visor.js?v=20261227d"), fetch(url)]);
   if (!r.ok) throw Object.assign(new Error("Modelo: " + r.status), { name: r.status === 404 || r.status === 403 ? "SinModelo" : "Red" });
   let n = 0;
   const contar = new TransformStream({ transform(b, c) { n += b.length; avance(n); c.enqueue(b); } });
@@ -51,7 +53,7 @@ async function abrir(conCamara, d) {
   const raiz = nodo("div", "ra"), cam = nodo("video"), pie = nodo("div", "pie"), rotulo = nodo("div", "rotulo", "Descargando…");
   rotulo.setAttribute("role", "status");
   cam.muted = cam.playsInline = true; cam.setAttribute("playsinline", ""); cam.setAttribute("muted", "");
-  pie.append(rotulo); raiz.append(cam, nodo("div", "guia"), pie); document.body.append(raiz);
+  pie.append(rotulo); raiz.append(cam, nodo("div", "guia"), nodo("div", "aviso", "Apunta al dibujo para volver a fijarlo"), pie); document.body.append(raiz);
 
   let vivo = true, flujo = null, ctl = null, huella = null, W = 0, H = 0, cuadro = 0, rearmar = 0, perdida = 0, r = null, orbita = null, listoYa = false;
   function cerrar() {
@@ -78,7 +80,7 @@ async function abrir(conCamara, d) {
 
     /* --- luz, igual que en la Mesa de Modelos 3D --- */
     r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    r.toneMapping = THREE.LinearToneMapping; r.toneMappingExposure = 0.45;
+    V.prepararLuz(r);
     cam.after(r.domElement);
     const escena = new THREE.Scene(), pm = new THREE.PMREMGenerator(r);
     escena.environment = pm.fromScene(new RoomEnvironment(r), 0.04).texture; pm.dispose();
@@ -86,8 +88,7 @@ async function abrir(conCamara, d) {
     /* --- ancla (la lámina) → apoyo (mesa o pared) → usuario (giro y tamaño) → modelo --- */
     const ancla = new THREE.Group(), apoyo = new THREE.Group(), usuario = new THREE.Group(), modelo = new THREE.Group(), giro = new THREE.Group();
     ancla.matrixAutoUpdate = false; escena.add(ancla); ancla.add(apoyo); apoyo.add(usuario);
-    giro.rotation.x = d.giro || 0; giro.add(objeto); modelo.add(giro); V.sinRecorte(objeto); // giro: cómo lo enderezó el docente
-    const sol = new THREE.DirectionalLight(0xffffff, 1.4); sol.position.set(-1, 2, 1.5); usuario.add(sol, sol.target);
+    giro.rotation.x = d.giro || 0; giro.add(objeto); modelo.add(giro); V.sinRecorte(objeto); V.conSombras(objeto); // giro: cómo lo enderezó el docente
     const clips = V.movimientos(todos), hay = clips.length > 0, mezcla = hay ? new THREE.AnimationMixer(objeto) : null;
     const pasos = d.pasos.filter(p => clips[p.i]), completo = hay && (d.todo && (d.todo.i < 0 || clips[d.todo.i]) ? d.todo : pasos.length ? null : { i: -1, n: d.titulo });
     const clipsDe = (p) => (p.i < 0 ? clips : [clips[p.i]]);
@@ -99,10 +100,16 @@ async function abrir(conCamara, d) {
     modelo.scale.setScalar(esc); modelo.position.set(-c.x * esc, -caja.min.y * esc, -c.z * esc);
     usuario.add(modelo);
 
+    const radio = Math.hypot(alto, t.x * esc, fondo) / 2, sol = V.crearSol(radio * 1.15, 1024);
+    sol.target.position.set(0, alto / 2, 0); sol.position.set(-1.5, 2.2 + alto / 2, 1.1); usuario.add(sol, sol.target);
+    r.shadowMap.autoUpdate = hay; r.shadowMap.needsUpdate = true; // si no se mueve, la sombra se calcula una sola vez
+
     const l = document.createElement("canvas"); l.width = l.height = 128; // sombra suave: lo asienta sobre el papel
-    const x2 = l.getContext("2d"), g = x2.createRadialGradient(64, 64, 8, 64, 64, 64); g.addColorStop(0, "rgba(20,10,4,.55)"); g.addColorStop(1, "rgba(20,10,4,0)"); x2.fillStyle = g; x2.fillRect(0, 0, 128, 128);
+    const x2 = l.getContext("2d"), g = x2.createRadialGradient(64, 64, 8, 64, 64, 64); g.addColorStop(0, "rgba(20,10,4,.4)"); g.addColorStop(1, "rgba(20,10,4,0)"); x2.fillStyle = g; x2.fillRect(0, 0, 128, 128);
     const sombra = new THREE.Mesh(new THREE.PlaneGeometry(t.x * esc * 1.35, fondo * 1.35), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(l), transparent: true, depthWrite: false, toneMapped: false }));
     sombra.rotation.x = -Math.PI / 2; sombra.renderOrder = -1; usuario.add(sombra);
+    const proyectada = new THREE.Mesh(new THREE.PlaneGeometry(radio * 6, radio * 6), new THREE.ShadowMaterial({ opacity: 0.38, depthWrite: false })); // la que cae sobre el papel
+    proyectada.rotation.x = -Math.PI / 2; proyectada.receiveShadow = true; proyectada.renderOrder = -1; usuario.add(proyectada);
 
     /* --- pasos --- */
     let paso = completo ? -1 : 0, andando = true; // -1 = el completo
@@ -145,16 +152,16 @@ async function abrir(conCamara, d) {
       const enPared = pared && !pantalla;
       apoyo.rotation.x = pantalla || enPared ? 0 : Math.PI / 2; // en la mesa se para sobre el papel
       apoyo.position.set(0, enPared ? -alto / 2 : 0, enPared ? fondo / 2 : 0);
-      sombra.visible = !enPared;
+      sombra.visible = proyectada.visible = !enPared;
     }
     function verEnPantalla(si) {
       pantalla = si; raiz.classList.toggle("pantalla", si); orbita.enabled = si;
       if (si) { usuario.rotation.y = 0; usuario.scale.setScalar(1); ancla.matrix.identity(); ancla.visible = true; }
-      else { raiz.classList.remove("viendo"); ancla.visible = false; meta = null; }
-      apoyar(); medir(); if (si) encuadrar(); rotular();
+      else ancla.visible = !!meta;
+      apoyar(); medir(); if (si) encuadrar(); else if (meta) soltar(); rotular();
     }
     function encuadrar() {
-      const medio = THREE.MathUtils.degToRad(mirador.fov / 2), ang = Math.min(medio, Math.atan(Math.tan(medio) * mirador.aspect)), radio = Math.hypot(alto, t.x * esc, fondo) / 2;
+      const medio = THREE.MathUtils.degToRad(mirador.fov / 2), ang = Math.min(medio, Math.atan(Math.tan(medio) * mirador.aspect));
       orbita.target.set(0, alto / 2, 0); mirador.position.set(0.55, 0.4, 1).setLength(radio * 1.06 / Math.sin(ang)).add(orbita.target); orbita.update();
     }
 
@@ -167,7 +174,8 @@ async function abrir(conCamara, d) {
         if (!pantalla) { w = W * e; h = H * e; ox = (vw - w) / 2; oy = (vh - h) / 2; }
       }
       if (pantalla) h = Math.max(120, vh - pie.offsetHeight);
-      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); r.setSize(w, h); r.domElement.style.transform = `translate(${ox}px,${oy}px)`;
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, pantalla ? 2 : 1.5)); // con cámara, menos puntos: deja tiempo para seguir la lámina
+      r.setSize(w, h); r.domElement.style.transform = `translate(${ox}px,${oy}px)`;
       mirador.aspect = w / h; mirador.updateProjectionMatrix();
     };
 
@@ -195,7 +203,21 @@ async function abrir(conCamara, d) {
         m.fromArray(d.worldMatrix).multiply(new THREE.Matrix4().makeTranslation(mw / 2, mh / 2, 0)).scale(new THREE.Vector3(mw, mw, mw));
         meta = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }; m.decompose(meta.p, meta.q, meta.s);
         if (nueva) { p.copy(meta.p); q.copy(meta.q); s.copy(meta.s); ancla.visible = true; raiz.classList.add("viendo"); rotular(); }
-      } else if (meta && !perdida) perdida = setTimeout(() => { perdida = 0; if (pantalla) return; meta = null; ancla.visible = false; raiz.classList.remove("viendo"); rotular(); }, 900);
+        raiz.classList.remove("suelta");
+      } else if (meta && !perdida && !raiz.classList.contains("suelta")) perdida = setTimeout(() => { perdida = 0; if (!pantalla) soltar(); }, 350);
+    }
+    /** La lámina salió de la vista: el modelo no se quita. Se queda donde está y, si no se ve bien ahí, pasa al centro. */
+    function soltar() {
+      raiz.classList.add("suelta");
+      const vw = raiz.clientWidth, vh = raiz.clientHeight, e = Math.max(vw / W, vh / H), util = vh - pie.offsetHeight; // lo que dejan libre los botones
+      const fx = vw / (W * e), fy = util / (H * e), subir = pie.offsetHeight / (H * e), P = ojo.projectionMatrix.elements;
+      const centro = pared ? new THREE.Vector3(0, 0, fondo / 2) : new THREE.Vector3(0, 0, alto / 2 * usuario.scale.x);
+      const brazo = centro.multiply(meta.s).applyQuaternion(meta.q), aqui = brazo.clone().add(meta.p), R = radio * usuario.scale.x * meta.s.x;
+      const cabe = Math.max(P[0] * R / (0.95 * fx), P[5] * R / (0.95 * fy)), D = -aqui.z; // distancia a la que llena la vista
+      const x = P[0] * aqui.x / D, y = P[5] * aqui.y / D - subir;
+      if (D > cabe * 0.8 && D < cabe * 1.7 && Math.abs(x) < fx * 0.4 && Math.abs(y) < fy * 0.4) return;
+      const lejos = Math.min(cabe * 1.25, Math.max(cabe, D));
+      meta = { ...meta, p: new THREE.Vector3(0, subir * lejos / P[5], -lejos).sub(brazo) };
     }
     async function armar() { // se rehace al girar el celular
       const { Controller } = await cargarMotor(), datos = await huella; if (!vivo) return;
@@ -203,7 +225,7 @@ async function abrir(conCamara, d) {
       W = cam.width = cam.videoWidth; H = cam.height = cam.videoHeight;
       ctl = new Controller({ inputWidth: W, inputHeight: H, maxTrack: 1, warmupTolerance: 2, missTolerance: 8, onUpdate: alLeer });
       ojo.projectionMatrix.fromArray(ctl.getProjectionMatrix()); ojo.projectionMatrixInverse.copy(ojo.projectionMatrix).invert();
-      medir(); ctl.addImageTargetsFromBuffer(datos); ctl.dummyRun(cam); ctl.processVideo(cam);
+      medir(); if (meta && !pantalla) soltar(); ctl.addImageTargetsFromBuffer(datos); ctl.dummyRun(cam); ctl.processVideo(cam);
     }
 
     const reloj = new THREE.Clock();
@@ -213,7 +235,10 @@ async function abrir(conCamara, d) {
       if (!ancla.visible) return void r.clear(); // sin lámina a la vista la animación espera
       if (hay && andando) mezcla.update(dt);
       if (pantalla) orbita.update();
-      else if (meta) { const f = 1 - Math.exp(-dt * 14); p.lerp(meta.p, f); q.slerp(meta.q, f); s.lerp(meta.s, f); ancla.matrix.compose(p, q, s); }
+      else if (meta) { // quieto no tiembla; si se mueve de verdad, lo sigue rápido
+        const mueve = q.angleTo(meta.q) * 1.5 + p.distanceTo(meta.p) / meta.s.x, f = 1 - Math.exp(-dt * (raiz.classList.contains("suelta") ? 5 : Math.min(16, 3 + mueve * 110)));
+        p.lerp(meta.p, f); q.slerp(meta.q, f); s.lerp(meta.s, f); ancla.matrix.compose(p, q, s);
+      }
       ancla.matrixWorldNeedsUpdate = true;
       r.render(escena, pantalla ? mirador : ojo);
     }

@@ -12,7 +12,7 @@ import { svgLinea } from "../iconos.js?v=20261227b";
 import { crearPDF, descargar, nombreArchivo } from "../hojas3d/popup3d/plantilla.js?v=20261222";
 import { marcaLista } from "../hojas3d/marca.js?v=20261218";
 import { crearHuella, nivelHuella, LADO_HUELLA } from "../arte/motor.js?v=20261223j";
-import { dibujar, hojaLamina, HOJA, FONDOS, PALETAS } from "./lamina-arte.js?v=20261227b";
+import { dibujar, hojaLamina, HOJA, FONDOS, PALETAS } from "./lamina-arte.js?v=20261227d";
 import * as Drive from "./drive.js?v=20261227b";
 
 export const TIPO = "lamina3d";
@@ -58,7 +58,7 @@ function empacar(l, cabe) { for (const [n, q] of [[1600, 0.88], [1600, 0.78], [1
 async function bajarPDF(d) {
   await Promise.all([marcaLista, document.fonts.load("600 40px Fraunces"), document.fonts.load("500 20px Manrope"), document.fonts.load("700 20px Manrope")]).catch(() => {});
   const c = hojaLamina(d, 300 / 2.54), b = await new Promise((ok, mal) => c.toBlob(x => (x ? ok(x) : mal(new Error("Sin memoria"))), "image/jpeg", 0.93));
-  descargar(crearPDF([{ jpg: new Uint8Array(await b.arrayBuffer()), width: c.width, height: c.height }], HOJA, d.titulo), nombreArchivo("lamina " + d.titulo, ".pdf"));
+  descargar(crearPDF([{ jpg: new Uint8Array(await b.arrayBuffer()), width: c.width, height: c.height }], HOJA, d.titulo), nombreArchivo("lamina " + d.titulo + (d.gris ? " bn" : ""), ".pdf"));
 }
 
 /** Borra la lámina: el enlace, lo guardado y, si no lo usa otra, el archivo de Drive. Devuelve false si Drive no se dejó. */
@@ -79,7 +79,7 @@ function Hoja({ d }) {
     const pintar = () => { if (!vivo || !r.current || !d.dibujo) return; const c = hojaLamina(d, 44); r.current.width = c.width; r.current.height = c.height; r.current.getContext("2d").drawImage(c, 0, 0); };
     pintar(); marcaLista.then(() => document.fonts.ready).then(pintar);
     return () => { vivo = false; };
-  }, [d.dibujo, d.titulo, d.frase, d.pared, d.enlace]);
+  }, [d.dibujo, d.titulo, d.frase, d.pared, d.enlace, d.gris]);
   return html`<div class="l3-hoja"><canvas ref=${r} role="img" aria-label="Así saldrá la lámina"></canvas></div>`;
 }
 
@@ -92,7 +92,7 @@ export default function Lamina({ sesion, origen, foto, a: ajustes, ponerA, tono 
   const [id, setId] = useState(() => artefactoId || idLargo()), [dibujo, setDibujo] = useState(null), [imagen, setImagen] = useState(null);
   const [huella, setHuella] = useState(null), [avance, setAvance] = useState(0), [modelo, setModelo] = useState(null), [mov, setMov] = useState(() => origen ? repartirClips(origen.clips, origen.clip) : null);
   const [ocupado, setOcupado] = useState(""), [error, setError] = useState(""), [hecha, setHecha] = useState(null), elegir = useRef(null), archivo = useRef(null); // hecha = { dibujo, clave } de la ya publicada
-  const viejo = !!artefactoId;
+  const viejo = !!artefactoId, [gris, setGris] = useState(false); // solo cambia la impresión: el código y la huella son los mismos
 
   /* --- una guardada --- */
   useEffect(() => {
@@ -111,20 +111,21 @@ export default function Lamina({ sesion, origen, foto, a: ajustes, ponerA, tono 
   }, []);
 
   /* --- el modelo para el celular: una vez, o de nuevo si se le cambió el color --- */
-  const tonoListo = useRef(null);
+  const tonoListo = useRef(null), preparando = useRef(false);
   useEffect(() => {
     if (viejo || tonoListo.current === tono) return;
     let vivo = true;
-    tonoListo.current = tono; setModelo(null); archivo.current = null;
+    tonoListo.current = tono; preparando.current = true; setModelo(null); archivo.current = null;
     (async () => {
       try {
-        const { prepararModelo, PESO_MAX, PESO_BIEN } = await import("./aligerar.js?v=20261227b");
+        const { prepararModelo, PESO_MAX, PESO_BIEN } = await import("./aligerar.js?v=20261227c");
         await new Promise(r => setTimeout(r, 60));
         const gz = await prepararModelo(origen.visor, origen.datos, origen.formato);
+        if (vivo) preparando.current = false;
         if (vivo) setModelo({ gz, pasa: gz.length <= PESO_MAX, bien: gz.length <= PESO_BIEN });
-      } catch (e) { console.error("Preparar el modelo:", e); if (vivo) setModelo({ falla: true }); }
+      } catch (e) { console.error("Preparar el modelo:", e); if (vivo) preparando.current = false; if (vivo) setModelo({ falla: /dynamically imported|Importing a module|Load failed/i.test(e.message) ? "No cargó una parte de la página. Recárgala e inténtalo de nuevo." : "No se pudo preparar este modelo para el celular (" + String(e.message || e).slice(0, 140) + ")." }); }
     })();
-    return () => { vivo = false; };
+    return () => { vivo = false; if (preparando.current) tonoListo.current = null; }; // a medias: se repite al volver
   }, [foto]);
 
   /* --- dibujo y huella, cuando los ajustes quedan quietos --- */
@@ -152,7 +153,7 @@ export default function Lamina({ sesion, origen, foto, a: ajustes, ponerA, tono 
     catch { setError("No se pudo leer esa imagen. Usa JPG, PNG o WebP."); } finally { URL.revokeObjectURL(u); }
   }
 
-  const titulo = a ? a.titulo.trim() || "Modelo en 3D" : "", hoja = a && { titulo, frase: a.frase.trim(), pared: a.pared, dibujo, enlace: enlaceDe(id) };
+  const titulo = a ? a.titulo.trim() || "Modelo en 3D" : "", hoja = a && { titulo, frase: a.frase.trim(), pared: a.pared, dibujo, enlace: enlaceDe(id), gris };
   const claveT = a && mov ? JSON.stringify([a.titulo, a.frase, a.pared, mov.pasos, mov.todo]) : "", nivel = huella && !huella.falla ? nivelHuella(huella) : -1;
   const publicada = !!hecha && (viejo || hecha.dibujo === dibujo), alDia = publicada && hecha.clave === claveT;
 
@@ -238,9 +239,11 @@ export default function Lamina({ sesion, origen, foto, a: ajustes, ponerA, tono 
           ${mov.pasos.map((p, k) => html`<input key=${p.i} class="l3-c" maxlength="80" aria-label=${"Nombre del paso " + (k + 1)} value=${p.n} onInput=${(e) => nombrar(k, e.target.value)}/>`)}</div>`}
         ${!viejo && html`<div class="l3-sec"><h2>Revisión</h2>
           <div class=${"l3-est " + (huella && (huella.falla || nivel === 0) ? "mal" : nivel === 1 ? "reg" : nivel === 2 ? "bien" : "")} role="status">${!huella ? "Revisando si la cámara reconoce el dibujo… " + (avance ? avance + " %" : "") : huella.falla ? "No se pudo revisar el dibujo. Recarga la página." : nivel === 2 ? "La cámara reconocerá bien el dibujo." : nivel === 1 ? "Se reconoce de cerca y con buena luz. Un fondo con más detalles funcionaría mejor." : "Al dibujo le faltan detalles. Cambia el fondo o aclara menos."}</div>
-          <div class=${"l3-est " + (!modelo ? "" : modelo.falla || !modelo.pasa ? "mal" : modelo.bien ? "bien" : "reg")} style="margin-top:8px;" role="status">${!modelo ? "Aligerando el modelo…" : modelo.falla ? "No se pudo preparar este modelo para el celular. Prueba a guardarlo como .glb." : !modelo.pasa ? "Aun aligerado, el modelo pesa " + mb(modelo.gz.length) + ". El máximo es 10 MB: guárdalo con menos detalle." : "Cada estudiante gastará unos " + mb(total) + " la primera vez." + (modelo.bien ? "" : " Es bastante para datos móviles.")}</div>
+          <div class=${"l3-est " + (!modelo ? "" : modelo.falla || !modelo.pasa ? "mal" : modelo.bien ? "bien" : "reg")} style="margin-top:8px;" role="status">${!modelo ? "Aligerando el modelo…" : modelo.falla ? modelo.falla : !modelo.pasa ? "Aun aligerado, el modelo pesa " + mb(modelo.gz.length) + ". El máximo es 10 MB: guárdalo con menos detalle." : "Cada estudiante gastará unos " + mb(total) + " la primera vez." + (modelo.bien ? "" : " Es bastante para datos móviles.")}</div>
         </div>`}
-        <div class="l3-sec" style="border-bottom:none;">
+        <div class="l3-sec" style="border-bottom:none;"><h2>Impresión</h2>
+          ${chips([[false, "A color"], [true, "Blanco y negro"]], gris, setGris)}
+          <p class="l3-n" style="margin-bottom:12px;">La misma lámina sirve de las dos formas: el modelo siempre aparece a color en el celular.</p>
           ${viejo ? html`<div class="l3-fila" style="margin-top:0;"><button class="m3-b fuerte" disabled=${!!ocupado || !dibujo || !alDia} onClick=${pdf}>Descargar PDF</button><button class="m3-b" disabled=${!!ocupado || alDia} onClick=${guardarTextos}>Guardar cambios</button></div>
               <p class="l3-n">El dibujo y el código no cambian: lo que ya imprimiste sigue sirviendo.</p>`
             : alDia ? html`<button class="m3-b fuerte" disabled=${!!ocupado} onClick=${pdf}>Descargar PDF otra vez</button>`
