@@ -10,7 +10,7 @@
 import { html, useState, useEffect } from "../lib.js";
 import { db, collection, query, orderBy, limit, onSnapshot } from "../firebase.js";
 import { cerrarSesion } from "../session.js";
-import { MESAS } from "../rutas.js?v=20261226d";
+import { MESAS } from "../rutas.js?v=20261226e";
 import { css, msDe, haceCuanto } from "../ui.js";
 import { svgLinea, icono, TRAZO, tipoDe, iconoMesa } from "../iconos.js?v=20261226c";
 

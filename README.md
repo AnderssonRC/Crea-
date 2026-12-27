@@ -42,11 +42,12 @@ app/
     mesa-impresos.js  «Mesa de impresos creativos» (id impresos): galería para crear y lo guardado
     mesa-imagenes.js  «Mesa de arte con video» (id imagenes)
     mesa-actividades.js  «Mesa de Actividades Grupales» (id actividades): menú de herramientas
-    mesa-modelos3d.js  «Mesa de Modelos 3D» (id modelos3d): ver modelos .glb, .stl y .3mf
+    mesa-modelos3d.js  «Mesa de Modelos 3D» (id modelos3d): ver modelos GLB, STEP, IGES, 3MF, STL, OBJ, PLY y FBX
   modelos3d/
     config.js         Claves de Google (faltan: ver «Conectar Google Drive»)
     drive.js          Drive de cada docente: conectar, listar, subir, elegir y bajar
-    visor.js          El modelo en pantalla: girar, acercar, mover, enderezar y animación
+    visor.js          El modelo en pantalla: girar, acercar, mover, enderezar, color y animación
+    cad.worker.js     STEP e IGES → mallas, aparte de la página
   actividades/codificador/  Herramienta «Codificador de Símbolos»
     simbolos.js       Los 26 símbolos
     imagen.js         Mensaje → símbolos y JPG con el alfabeto
@@ -95,7 +96,8 @@ app/
     editor.js         Galería de modelos, editor por cara, 3D, hojas, guardar
   rescogitans/        Barra Res Cogitans, bienvenida BETA y Términos
 vendor/               Preact, hooks, htm y Three.js r160 (copias locales); mindar/ (MindAR 1.2.5, MIT);
-                      three/ (lectores de Three.js r160, MIT; 3MFLoader.js modificado para Bambu Studio)
+                      three/ (lectores de Three.js r160, MIT; 3MFLoader.js modificado para Bambu Studio);
+                      occt/ (occt-import-js 0.0.23, LGPL 2.1: lector de STEP e IGES)
 firestore.rules       Reglas de seguridad (pegar en la consola de Firebase)
 creamas.png           Logo original (logo-*.png, favicon* salen de aquí)
 ```

@@ -1,4 +1,4 @@
-// mesa-modelos3d.js — «Mesa de Modelos 3D» (id modelos3d): ver modelos .glb, .stl y .3mf.
+// mesa-modelos3d.js — «Mesa de Modelos 3D» (id modelos3d): ver modelos GLB, STEP, 3MF, STL y otros.
 //
 //   #/modelos3d       → los modelos del Drive del docente, o uno del equipo
 //   #/modelos3d/ver   → el modelo abierto (al recargar vuelve a la lista)
@@ -8,9 +8,9 @@ import { html, useState, useEffect, useRef } from "../lib.js";
 import { css, haceCuanto } from "../ui.js";
 import { notificar, lugar } from "../dialogo.js";
 import { svgLinea, icono } from "../iconos.js?v=20261226c";
-import * as Drive from "../modelos3d/drive.js?v=20261226d";
+import * as Drive from "../modelos3d/drive.js?v=20261226e";
 
-const INICIO = "#/modelos3d", VER = "#/modelos3d/ver", ACEPTA = ".glb,.stl,.3mf", MAX_MB = 200;
+const INICIO = "#/modelos3d", VER = "#/modelos3d/ver", ACEPTA = Drive.EXTENSIONES.join(","), MAX_MB = 200;
 const FONDO = "oklch(96.6% 0.012 72)", PAPEL = "oklch(99.5% 0.004 75)", BORDE = "oklch(90.5% 0.014 65)", TINTA = "oklch(27% 0.035 45)", TINTA2 = "oklch(47% 0.025 52)", VERDE = "oklch(42% 0.1 150)", ROJO = "oklch(48% 0.16 25)";
 
 css("v-mesa-modelos3d", `
@@ -36,6 +36,7 @@ css("v-mesa-modelos3d", `
   .m3v-zona{position:relative;flex:1;min-height:0;background:#f1e9de;} .m3v-lienzo{position:absolute;inset:0;}
   .m3v-aviso{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-size:15px;font-weight:700;color:${TINTA2};pointer-events:none;} .m3v-aviso.mal{color:${ROJO};}
   .m3v-ctl{position:absolute;left:0;right:0;bottom:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:0 10px;pointer-events:none;} .m3v-ctl>*{pointer-events:auto;}
+  .m3v-ctl input[type=color]{width:28px;height:24px;padding:0;border:none;background:none;cursor:pointer;}
   .m3v-ayuda{padding:8px 14px;text-align:center;font-size:12.5px;color:${TINTA2};border-top:1px solid ${BORDE};}
   .m3v :is(a,button):focus-visible{outline:3px solid oklch(45% 0.1 45);outline-offset:2px;}
 `);
@@ -46,7 +47,7 @@ const enVer = () => location.hash === VER;
 
 /** "" si el archivo se puede abrir; si no, la razón. */
 function reparo(f) {
-  if (!Drive.formatoDe(f.nombre)) return /\.gltf$/i.test(f.nombre) ? "Los .gltf dependen de otros archivos. Guarda el modelo como .glb." : "«" + f.nombre + "» no es .glb, .stl ni .3mf.";
+  if (!Drive.formatoDe(f.nombre)) return /\.gltf$/i.test(f.nombre) ? "Los .gltf dependen de otros archivos. Guarda el modelo como .glb." : "«" + f.nombre + "» no se puede abrir. Formatos: " + Drive.EXTENSIONES.join(", ") + ".";
   return f.peso > MAX_MB * 1048576 ? "«" + f.nombre + "» pesa más de " + MAX_MB + " MB." : "";
 }
 
@@ -57,6 +58,7 @@ function Modelo({ m, onSalir }) {
   const [error, setError] = useState("");
   const [animado, setAnimado] = useState(false);
   const [andando, setAndando] = useState(true);
+  const [color, setColor] = useState("");
 
   useEffect(() => {
     let vivo = true;
@@ -64,17 +66,17 @@ function Modelo({ m, onSalir }) {
     (async () => {
       try {
         const [{ Visor }, datos] = await Promise.all([
-          import("../modelos3d/visor.js?v=20261226d"),
+          import("../modelos3d/visor.js?v=20261226e"),
           m.archivo ? m.archivo.arrayBuffer() : Drive.bajar(m, (p) => vivo && setAviso("Descargando de tu Drive… " + Math.round(p * 100) + " %"), corte.signal)
         ]);
         if (!vivo) return;
-        setAviso("Armando el modelo…");
+        setAviso(/^(step|iges)$/.test(Drive.formatoDe(m.nombre)) ? "Armando el modelo… Los STEP e IGES tardan un poco más." : "Armando el modelo…");
         await new Promise(r => setTimeout(r, 30)); // deja pintar el aviso
         if (!vivo) return;
         try { visor.current = new Visor(lienzo.current); }
         catch (e) { console.error(e); throw Object.assign(new Error("Este navegador no pudo iniciar el 3D."), { codigo: "3d" }); }
         const r = await visor.current.cargar(datos, Drive.formatoDe(m.nombre));
-        if (vivo) { setAnimado(r.animado); setAviso(""); }
+        if (vivo) { setAnimado(r.animado); setColor(r.color); setAviso(""); }
       } catch (e) {
         if (!vivo) return;
         console.error(e);
@@ -97,6 +99,7 @@ function Modelo({ m, onSalir }) {
         <button class="m3-b" onClick=${() => visor.current.zoom(1.25)} aria-label="Alejar">−</button>
         <button class="m3-b" onClick=${() => visor.current.encuadrar()}>Centrar</button>
         <button class="m3-b" onClick=${() => visor.current.enderezar()}>Enderezar</button>
+        ${color && html`<label class="m3-b">Color <input type="color" value=${color} onInput=${(e) => { setColor(e.target.value); visor.current.pintar(e.target.value); }}/></label>`}
         ${animado && html`<button class="m3-b" onClick=${() => { visor.current.animar(!andando); setAndando(!andando); }}>${andando ? "Pausar" : "Reproducir"}</button>`}
         ${document.fullscreenEnabled && html`<button class="m3-b" onClick=${pantalla}>Pantalla completa</button>`}
       </div>`}
@@ -153,7 +156,7 @@ export default function MesaModelos3D({ sesion }) {
     const buenos = nuevos.filter(a => Drive.formatoDe(a.nombre));
     const l = await Drive.listar();
     setLista([...buenos.filter(b => !l.some(a => a.id === b.id)), ...l]);
-    if (buenos.length < nuevos.length) setError("Se omitieron archivos que no son .glb, .stl ni .3mf.");
+    if (buenos.length < nuevos.length) setError("Se omitieron archivos que no son modelos 3D compatibles.");
   });
   const pedirSubida = () => (Drive.conectado(uid) ? subida.current.click() : hacer("Conectando…", async () => { await asegurar(); }));
   const subir = (e) => {
@@ -175,7 +178,7 @@ export default function MesaModelos3D({ sesion }) {
   return html`<div class=${"m3" + (suelta ? " suelta" : "")} onDragOver=${(e) => { e.preventDefault(); setSuelta(true); }} onDragLeave=${(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSuelta(false); }} onDrop=${soltar}><main>
     <a class="m3-volver" href="#/">${FLECHA} Inicio</a>
     <h1>Mesa de Modelos 3D</h1>
-    <p>Abre modelos hechos con Claude o con cualquier otro programa, en .glb, .stl o .3mf.</p>
+    <p>Abre modelos hechos con Claude o con cualquier otro programa, en GLB, STEP, 3MF, STL, IGES, OBJ, PLY o FBX.</p>
     <div class="m3-fila">
       <button class="m3-b" onClick=${() => local.current.click()}>Abrir desde este equipo</button>
       <input ref=${local} type="file" accept=${ACEPTA} hidden onChange=${(e) => { const f = e.target.files[0]; e.target.value = ""; abrirLocal(f); }}/>

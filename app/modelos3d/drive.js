@@ -5,17 +5,20 @@
 // por Firebase. El acceso dura cerca de una hora y vive solo en memoria (al recargar la
 // página se vuelve a pedir). Se guarda en el navegador el correo, para no preguntar la cuenta.
 
-import { GOOGLE } from "./config.js?v=20261226d";
+import { GOOGLE } from "./config.js?v=20261226e";
 
 const ALCANCE = "https://www.googleapis.com/auth/drive.file";
 const API = "https://www.googleapis.com/drive/v3/", SUBIR = "https://www.googleapis.com/upload/drive/v3/files";
 const CARPETA = "Crea+ Modelos 3D", MIME_CARPETA = "application/vnd.google-apps.folder";
-const MIME = { glb: "model/gltf-binary", stl: "model/stl", "3mf": "model/3mf" };
+const MIME = { glb: "model/gltf-binary", stl: "model/stl", "3mf": "model/3mf", step: "model/step", iges: "model/iges", obj: "model/obj" };
+/** Extensión → formato que entiende visor.js. */
+const FORMATOS = { glb: "glb", stl: "stl", "3mf": "3mf", step: "step", stp: "step", iges: "iges", igs: "iges", obj: "obj", ply: "ply", fbx: "fbx" };
+export const EXTENSIONES = Object.keys(FORMATOS).map(x => "." + x);
 
 export const activado = !!(GOOGLE.clientId && GOOGLE.apiKey);
 
-/** Formato por la extensión del nombre: "glb", "stl", "3mf" o "". */
-export const formatoDe = (nombre) => { const m = /\.(glb|stl|3mf)$/i.exec(nombre || ""); return m ? m[1].toLowerCase() : ""; };
+/** Formato por la extensión del nombre, o "" si no se puede abrir. */
+export const formatoDe = (nombre) => { const m = /\.(\w+)$/.exec(nombre || ""); return (m && FORMATOS[m[1].toLowerCase()]) || ""; };
 
 const falla = (mensaje, codigo = "") => Object.assign(new Error(mensaje), { codigo });
 
@@ -128,7 +131,7 @@ async function carpeta() {
 export async function subir(archivos, alAvanzar) {
   const dentro = await carpeta();
   for (let i = 0; i < archivos.length; i++) {
-    const f = archivos[i], mime = MIME[formatoDe(f.name)];
+    const f = archivos[i], mime = MIME[formatoDe(f.name)] || "application/octet-stream";
     alAvanzar(i, 0);
     const r = await ir(SUBIR + "?uploadType=resumable&fields=id", {
       method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": mime },
@@ -152,7 +155,7 @@ export function elegir() {
     const vista = new P.DocsView().setIncludeFolders(true).setSelectFolderEnabled(false).setMode(P.DocsViewMode.LIST);
     new P.PickerBuilder().addView(vista).enableFeature(P.Feature.MULTISELECT_ENABLED)
       .setOAuthToken(acceso.token).setDeveloperKey(GOOGLE.apiKey).setAppId(GOOGLE.proyecto)
-      .setLocale("es").setTitle("Elige modelos .glb, .stl o .3mf")
+      .setLocale("es").setTitle("Elige tus modelos 3D")
       .setCallback((d) => {
         if (d.action === P.Action.PICKED) ok(d.docs.map(a => ({ id: a.id, nombre: a.name, peso: Number(a.sizeBytes) || 0, fecha: Number(a.lastEditedUtc) || Date.now() })));
         else if (d.action === P.Action.CANCEL) ok([]);

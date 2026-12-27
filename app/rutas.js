@@ -49,16 +49,16 @@ export const MESAS = [
   {
     id: "modelos3d",
     titulo: "Mesa de Modelos 3D", corto: "Modelos 3D",
-    descripcion: "Abre modelos .glb, .stl y .3mf desde tu Google Drive: gíralos, acércalos y muévelos.",
+    descripcion: "Abre modelos GLB, STEP, 3MF, STL y más desde tu Google Drive: gíralos, acércalos y muévelos.",
     tag: "Modelos",
     color: "oklch(46% 0.1 150)",
     band: "linear-gradient(135deg, oklch(60% 0.11 145), oklch(40% 0.09 155))",
-    cargar: () => import("./vistas/mesa-modelos3d.js?v=20261226d")
+    cargar: () => import("./vistas/mesa-modelos3d.js?v=20261226e")
   }
 ];
 
 export const RUTAS = {
-  "": { titulo: "Crea+", cargar: () => import("./vistas/inicio.js?v=20261226d") },
+  "": { titulo: "Crea+", cargar: () => import("./vistas/inicio.js?v=20261226e") },
   admin: { titulo: "Administración · Crea+", soloAdmin: true, cargar: () => import("./vistas/admin.js") },
   login: { titulo: "Crea+ · Ingreso", cargar: () => import("./vistas/login.js?v=20261223g") }
 };

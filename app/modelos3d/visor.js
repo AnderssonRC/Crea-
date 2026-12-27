@@ -1,4 +1,4 @@
-// visor.js — muestra un modelo .glb, .stl o .3mf: girar, acercar, mover y animaciones.
+// visor.js — muestra un modelo (formatos en drive.js): girar, acercar, mover, color y animaciones.
 // Sin modelo a la vista no se carga nada de esto (la mesa lo importa al abrir uno).
 
 import * as THREE from "../../vendor/three.module.min.js";
@@ -7,14 +7,96 @@ import { RoomEnvironment } from "../../vendor/three/RoomEnvironment.js";
 
 const FOV = 35;
 
+const NEUTRO = "#b9bec4"; // gris para lo que llega sin color
+
+/** STEP e IGES: los convierte cad.worker.js. alCrear recibe el worker, para poder cortarlo. */
+function leerCAD(buffer, formato, alCrear) {
+  return new Promise((ok, mal) => {
+    const w = new Worker(new URL("./cad.worker.js?v=20261226e", import.meta.url));
+    alCrear(w);
+    w.onerror = (e) => { w.terminate(); mal(new Error(e.message || "No cargó el lector CAD")); };
+    w.onmessage = ({ data }) => {
+      w.terminate();
+      if (data.error) return mal(new Error(data.error));
+      const grupo = new THREE.Group();
+      for (const m of data.mallas) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.BufferAttribute(m.posicion, 3));
+        g.setIndex(new THREE.BufferAttribute(m.indice, 1));
+        if (m.normal) g.setAttribute("normal", new THREE.BufferAttribute(m.normal, 3)); else g.computeVertexNormals();
+        const mat = new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide });
+        if (m.caras.length) { // cada cara puede traer su color
+          const base = m.color || new THREE.Color(NEUTRO).toArray(), c = new Float32Array(m.posicion.length);
+          for (let i = 0; i < c.length; i += 3) c.set(base, i);
+          for (const f of m.caras) for (let i = f.first * 3; i < (f.last + 1) * 3; i++) c.set(f.color, m.indice[i] * 3);
+          g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+          mat.vertexColors = true;
+        } else if (m.color) mat.color.setRGB(...m.color);
+        const malla = new THREE.Mesh(g, mat);
+        malla.name = m.nombre;
+        grupo.add(malla);
+      }
+      ok(grupo);
+    };
+    w.postMessage({ buffer, formato }, [buffer]);
+  });
+}
+
+/** FBX: espera las texturas que trae dentro y descarta las que quedaron en archivos aparte. */
+async function leerFBX(buffer) {
+  const { FBXLoader } = await import("../../vendor/three/FBXLoader.js");
+  const gestor = new THREE.LoadingManager();
+  gestor.setURLModifier(u => (/^(blob|data):/.test(u) ? u : "data:,"));
+  let empezo = false;
+  const fin = new Promise(ok => { gestor.onStart = () => { empezo = true; }; gestor.onLoad = ok; });
+  const objeto = new FBXLoader(gestor).parse(buffer, "");
+  if (empezo) await fin;
+  for (const m of materiales(objeto)) for (const [k, v] of Object.entries(m)) if (v && v.isTexture && !v.image) { m[k] = null; m.needsUpdate = true; }
+  return objeto;
+}
+
+function materiales(raiz) {
+  const s = new Set();
+  raiz.traverse(o => { for (const m of o.material ? [].concat(o.material) : []) s.add(m); });
+  return [...s];
+}
+
+/** 3MF, OBJ y FBX traen materiales que no reciben la luz del entorno: se pasan al estándar. */
+function unificar(raiz) {
+  const hechos = new Map();
+  const pasar = (m) => {
+    if (!m.isMeshPhongMaterial && !m.isMeshLambertMaterial) return m;
+    if (!hechos.has(m)) {
+      const { name, color, map, alphaMap, normalMap, emissive, emissiveMap, vertexColors, flatShading, transparent, opacity, alphaTest } = m;
+      hechos.set(m, new THREE.MeshStandardMaterial({ name, color, map, alphaMap, normalMap, emissive, emissiveMap, vertexColors, flatShading, transparent: transparent || opacity < 1, opacity, alphaTest, side: THREE.DoubleSide, roughness: 0.6 }));
+      m.dispose();
+    }
+    return hechos.get(m);
+  };
+  raiz.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(pasar) : pasar(o.material); });
+}
+
 /** Lee los bytes. Devuelve { objeto, clips, zArriba }. */
-async function leer(buffer, formato) {
+async function leer(buffer, formato, alCrear) {
+  if (formato === "step" || formato === "iges") return { objeto: await leerCAD(buffer, formato, alCrear), clips: [], zArriba: true };
+  if (formato === "fbx") { const objeto = await leerFBX(buffer); return { objeto, clips: objeto.animations || [], zArriba: false }; }
+  if (formato === "obj") {
+    const { OBJLoader } = await import("../../vendor/three/OBJLoader.js");
+    return { objeto: new OBJLoader().parse(new TextDecoder().decode(buffer)), clips: [], zArriba: false };
+  }
+  if (formato === "ply") {
+    const { PLYLoader } = await import("../../vendor/three/PLYLoader.js");
+    const g = new PLYLoader().parse(buffer), vertexColors = !!g.attributes.color;
+    if (!g.index) return { objeto: new THREE.Points(g, new THREE.PointsMaterial({ size: 0.01, vertexColors })), clips: [], zArriba: true };
+    if (!g.attributes.normal) g.computeVertexNormals();
+    return { objeto: new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors, roughness: 0.6, side: THREE.DoubleSide })), clips: [], zArriba: true };
+  }
   if (formato === "stl") {
     const { STLLoader } = await import("../../vendor/three/STLLoader.js");
     const g = new STLLoader().parse(buffer);
     if (!g.attributes.position || !g.attributes.position.count) throw new Error("STL sin triángulos");
     const color = !!g.attributes.color;
-    return { objeto: new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: color ? 0xffffff : 0xd9822b, vertexColors: color, roughness: 0.6, side: THREE.DoubleSide })), clips: [], zArriba: true };
+    return { objeto: new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: color, roughness: 0.6, side: THREE.DoubleSide })), clips: [], zArriba: true };
   }
   if (formato === "3mf") {
     const { ThreeMFLoader } = await import("../../vendor/three/3MFLoader.js");
@@ -44,7 +126,8 @@ export class Visor {
     this.cont = contenedor;
     this.r = new THREE.WebGLRenderer({ antialias: true });
     this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    this.r.toneMapping = THREE.ACESFilmicToneMapping;
+    this.r.toneMapping = THREE.LinearToneMapping; // conserva los colores del archivo
+    this.r.toneMappingExposure = 0.45;
     this.r.domElement.style.cssText = "display:block;width:100%;height:100%;touch-action:none;cursor:grab;";
     contenedor.appendChild(this.r.domElement);
 
@@ -71,23 +154,30 @@ export class Visor {
     this._tamano();
   }
 
-  /** Muestra el modelo. Devuelve { animado }. */
+  /** Muestra el modelo. Devuelve { animado, color }: color es el inicial si el archivo no trae ninguno, o "". */
   async cargar(buffer, formato) {
-    const { objeto, clips, zArriba } = await leer(buffer, formato);
-    if (this.muerto) { soltar(objeto); return { animado: false }; }
+    const { objeto, clips, zArriba } = await leer(buffer, formato, (w) => { this.lector = w; if (this.muerto) w.terminate(); });
+    if (this.muerto) { soltar(objeto); return { animado: false, color: "" }; }
+    unificar(objeto);
     this.modelo = objeto;
     this.giro = new THREE.Group(); // aquí se endereza
     if (zArriba) this.giro.rotation.x = -Math.PI / 2; // STL y 3MF traen la altura en Z
     this.giro.add(objeto);
     this.pivote.add(this.giro);
     this._centrar();
+    const mats = materiales(objeto);
+    const sinColor = formato !== "glb" && mats.length > 0 && mats.every(m => m.color && m.color.getHex() === 0xffffff && !m.vertexColors && !m.map);
+    if (sinColor) this.pintar(NEUTRO);
     if (clips.length) {
       this.mezcla = new THREE.AnimationMixer(objeto);
       this.mezcla.clipAction(clips[0]).play();
       this.animar(true);
     }
-    return { animado: clips.length > 0 };
+    return { animado: clips.length > 0, color: sinColor ? NEUTRO : "" };
   }
+
+  /** Pinta todo el modelo de un color (solo se ofrece si llegó sin color). */
+  pintar(color) { for (const m of materiales(this.modelo)) m.color.set(color); this.dibujar(); }
 
   _centrar() {
     this.pivote.scale.setScalar(1); this.pivote.position.set(0, 0, 0);
@@ -137,6 +227,7 @@ export class Visor {
 
   destruir() {
     this.muerto = true;
+    if (this.lector) this.lector.terminate();
     cancelAnimationFrame(this._cuadro);
     this._ro.disconnect(); this.c.dispose();
     if (this.modelo) soltar(this.modelo);
