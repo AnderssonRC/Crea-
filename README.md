@@ -96,6 +96,8 @@ app/
     vista3d.js        La caja plegándose en 3D (armar / abrir)
     editor.js         Galería de modelos, editor por cara, 3D, hojas, guardar
   rescogitans/        Barra Res Cogitans, bienvenida BETA y Términos
+ra/imprenta/          PRUEBA de realidad aumentada: lamina.pdf (con QR) y la página que abre el celular, sin cuenta.
+                      La carpeta no se puede mover ni renombrar: el QR impreso lleva a ella
 vendor/               Preact, hooks, htm y Three.js r160 (copias locales); mindar/ (MindAR 1.2.5, MIT);
                       three/ (lectores de Three.js r160, MIT; 3MFLoader.js modificado para Bambu Studio);
                       occt/ (occt-import-js 0.0.23, LGPL 2.1: lector de STEP e IGES)

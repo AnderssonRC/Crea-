@@ -5,7 +5,7 @@
 import { html, render, useState, useEffect } from "./lib.js";
 import { getSession, onSession } from "./session.js";
 import { onDataError } from "./data.js";
-import { RUTAS } from "./rutas.js?v=20261226f";
+import { RUTAS } from "./rutas.js?v=20261227a";
 // Marca Res Cogitans BETA 1.1: barra inferior + "El proyecto", bienvenida y Términos.
 import { ResCogitasFooter, RcPieEspacio, RC_PIE_ALTO } from "./rescogitans/pie.js";
 import { TerminosGate } from "./rescogitans/terminos.js";

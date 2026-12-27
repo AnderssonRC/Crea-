@@ -37,6 +37,7 @@ css("v-mesa-modelos3d", `
   .m3v-aviso{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font-size:15px;font-weight:700;color:${TINTA2};pointer-events:none;} .m3v-aviso.mal{color:${ROJO};}
   .m3v-ctl{position:absolute;left:0;right:0;bottom:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:0 10px;pointer-events:none;} .m3v-ctl>*{pointer-events:auto;}
   .m3v-ctl input[type=color]{width:28px;height:24px;padding:0;border:none;background:none;cursor:pointer;}
+  .m3v-ctl select{max-width:min(46vw,220px);border:none;background:none;color:inherit;font:inherit;cursor:pointer;}
   .m3v-ayuda{padding:8px 14px;text-align:center;font-size:12.5px;color:${TINTA2};border-top:1px solid ${BORDE};}
   .m3v :is(a,button):focus-visible{outline:3px solid oklch(45% 0.1 45);outline-offset:2px;}
 `);
@@ -56,7 +57,9 @@ function Modelo({ m, onSalir }) {
   const zona = useRef(null), lienzo = useRef(null), visor = useRef(null);
   const [aviso, setAviso] = useState("Abriendo…");
   const [error, setError] = useState("");
-  const [animado, setAnimado] = useState(false);
+  const [clips, setClips] = useState([]); // nombres de los movimientos que trae
+  const [clip, setClip] = useState(0); // -1 = todos a la vez
+  const [juntos, setJuntos] = useState(false); // sus movimientos no se estorban entre sí
   const [andando, setAndando] = useState(true);
   const [color, setColor] = useState("");
 
@@ -66,7 +69,7 @@ function Modelo({ m, onSalir }) {
     (async () => {
       try {
         const [{ Visor }, datos] = await Promise.all([
-          import("../modelos3d/visor.js?v=20261226f"),
+          import("../modelos3d/visor.js?v=20261227a"),
           m.archivo ? m.archivo.arrayBuffer() : Drive.bajar(m, (p) => vivo && setAviso("Descargando de tu Drive… " + Math.round(p * 100) + " %"), corte.signal)
         ]);
         if (!vivo) return;
@@ -76,7 +79,7 @@ function Modelo({ m, onSalir }) {
         try { visor.current = new Visor(lienzo.current); }
         catch (e) { console.error(e); throw Object.assign(new Error("Este navegador no pudo iniciar el 3D."), { codigo: "3d" }); }
         const r = await visor.current.cargar(datos, Drive.formatoDe(m.nombre), (p) => vivo && setAviso("Armando el modelo… " + Math.round(p * 100) + " %"));
-        if (vivo) { setAnimado(r.animado); setColor(r.color); setAviso(""); }
+        if (vivo) { setClips(r.clips); setClip(r.clip); setJuntos(r.clip < 0); setColor(r.color); setAviso(""); }
       } catch (e) {
         if (!vivo) return;
         console.error(e);
@@ -100,7 +103,9 @@ function Modelo({ m, onSalir }) {
         <button class="m3-b" onClick=${() => visor.current.encuadrar()}>Centrar</button>
         <button class="m3-b" onClick=${() => visor.current.enderezar()}>Enderezar</button>
         ${color && html`<label class="m3-b">Color <input type="color" value=${color} onInput=${(e) => { setColor(e.target.value); visor.current.pintar(e.target.value); }}/></label>`}
-        ${animado && html`<button class="m3-b" onClick=${() => { visor.current.animar(!andando); setAndando(!andando); }}>${andando ? "Pausar" : "Reproducir"}</button>`}
+        ${clips.length > 1 && html`<label class="m3-b">Movimiento <select value=${clip} onChange=${(e) => { const i = +e.target.value; setClip(i); visor.current.elegirClip(i); }}>
+          ${juntos && html`<option value="-1">Todos a la vez</option>`}${clips.map((n, i) => html`<option value=${i}>${n}</option>`)}</select></label>`}
+        ${clips.length > 0 && html`<button class="m3-b" onClick=${() => { visor.current.animar(!andando); setAndando(!andando); }}>${andando ? "Pausar" : "Reproducir"}</button>`}
         ${document.fullscreenEnabled && html`<button class="m3-b" onClick=${pantalla}>Pantalla completa</button>`}
       </div>`}
     </div>
@@ -178,7 +183,7 @@ export default function MesaModelos3D({ sesion }) {
   return html`<div class=${"m3" + (suelta ? " suelta" : "")} onDragOver=${(e) => { e.preventDefault(); setSuelta(true); }} onDragLeave=${(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSuelta(false); }} onDrop=${soltar}><main>
     <a class="m3-volver" href="#/">${FLECHA} Inicio</a>
     <h1>Mesa de Modelos 3D</h1>
-    <p>Abre modelos hechos con Claude o con cualquier otro programa, en GLB, STEP, 3MF, STL, IGES, OBJ, PLY o FBX.</p>
+    <p>Abre modelos hechos con Claude o con cualquier otro programa, en GLB, STEP, 3MF, STL, IGES, OBJ, PLY o FBX. Los GLB y FBX con movimiento se ven animados.</p>
     <div class="m3-fila">
       <button class="m3-b" onClick=${() => local.current.click()}>Abrir desde este equipo</button>
       <input ref=${local} type="file" accept=${ACEPTA} hidden onChange=${(e) => { const f = e.target.files[0]; e.target.value = ""; abrirLocal(f); }}/>

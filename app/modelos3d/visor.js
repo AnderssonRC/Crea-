@@ -171,35 +171,65 @@ export class Visor {
     this._tamano();
   }
 
-  /** Muestra el modelo. Devuelve { animado, color }: color es el inicial si el archivo no trae ninguno, o "". */
+  /** Muestra el modelo. Devuelve { clips, clip, color }: los nombres de sus movimientos, el que
+   *  empieza andando (-1 = todos a la vez) y el color inicial si el archivo no trae ninguno, o "". */
   async cargar(buffer, formato, alAvanzar = () => {}) {
     const { objeto, clips, zArriba } = await leer(buffer, formato, (w) => { this.lector = w; if (this.muerto) w.terminate(); }, alAvanzar);
-    if (this.muerto) { soltar(objeto); return { animado: false, color: "" }; }
+    if (this.muerto) { soltar(objeto); return { clips: [], clip: 0, color: "" }; }
     unificar(objeto);
     this.modelo = objeto;
     this.giro = new THREE.Group(); // aquí se endereza
     if (zArriba) this.giro.rotation.x = -Math.PI / 2; // STL y 3MF traen la altura en Z
     this.giro.add(objeto);
     this.pivote.add(this.giro);
-    this._centrar();
+    // Lo que se deforma se sale de la caja de su pose inicial: sin esto desaparece al moverse.
+    objeto.traverse(o => { if (o.isSkinnedMesh || o.morphTargetInfluences) o.frustumCulled = false; });
+    this.clips = clips.filter(c => c.tracks.length && c.duration > 0); // sin las poses fijas
+    // Si ningún movimiento toca lo mismo que otro (una animación por pieza), van todos a la vez.
+    const pistas = this.clips.flatMap(c => c.tracks.map(t => t.name));
+    const clip = this.clips.length > 1 && new Set(pistas).size === pistas.length ? -1 : 0;
+    if (this.clips.length) { this.mezcla = new THREE.AnimationMixer(objeto); this.elegirClip(clip); this.animar(true); }
+    else this._centrar();
     const mats = materiales(objeto);
     const sinColor = formato !== "glb" && mats.length > 0 && mats.every(m => m.color && m.color.getHex() === 0xffffff && !m.vertexColors && !m.map);
     if (sinColor) this.pintar(NEUTRO);
-    if (clips.length) {
-      this.mezcla = new THREE.AnimationMixer(objeto);
-      this.mezcla.clipAction(clips[0]).play();
-      this.animar(true);
-    }
-    return { animado: clips.length > 0, color: sinColor ? NEUTRO : "" };
+    return { clips: this.clips.map((c, i) => c.name || "Movimiento " + (i + 1)), clip, color: sinColor ? NEUTRO : "" };
+  }
+
+  /** Cambia de movimiento desde su comienzo; -1 los pone todos a la vez. */
+  elegirClip(i) {
+    this.mezcla.stopAllAction();
+    this.activos = i < 0 ? this.clips : [this.clips[i]];
+    for (const c of this.activos) this.mezcla.clipAction(c).play();
+    this.mezcla.setTime(0);
+    this._centrar();
   }
 
   /** Pinta todo el modelo de un color (solo se ofrece si llegó sin color). */
   pintar(color) { for (const m of materiales(this.modelo)) m.color.set(color); this.dibujar(); }
 
+  /** La caja del modelo; si se mueve, la de todo su recorrido, para que no se salga de la vista. */
+  _caja() {
+    const caja = new THREE.Box3();
+    if (!this.mezcla) return caja.setFromObject(this.pivote);
+    const con = [], antes = this.mezcla.time, dura = Math.max(...this.activos.map(c => c.duration));
+    let puntos = 0;
+    this.modelo.traverse(o => { if (o.isSkinnedMesh) { con.push(o); puntos += o.geometry.attributes.position.count; } });
+    const n = puntos > 200000 ? 3 : 12; // con huesos se mide punto por punto
+    for (let i = 0; i < n; i++) {
+      this.mezcla.setTime(dura * i / n);
+      this.pivote.updateMatrixWorld(true);
+      for (const o of con) o.computeBoundingBox();
+      caja.expandByObject(this.pivote);
+    }
+    this.mezcla.setTime(antes);
+    return caja;
+  }
+
   _centrar() {
     this.pivote.scale.setScalar(1); this.pivote.position.set(0, 0, 0);
     this.pivote.updateMatrixWorld(true);
-    const esfera = new THREE.Box3().setFromObject(this.pivote).getBoundingSphere(new THREE.Sphere());
+    const esfera = this._caja().getBoundingSphere(new THREE.Sphere());
     if (!(esfera.radius > 0) || !isFinite(esfera.radius)) throw new Error("El modelo no tiene piezas visibles");
     this.pivote.scale.setScalar(1 / esfera.radius);
     this.pivote.position.copy(esfera.center).multiplyScalar(-1 / esfera.radius);
