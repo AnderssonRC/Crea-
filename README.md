@@ -48,6 +48,7 @@ app/
     drive.js          Drive de cada docente: conectar, listar, subir, elegir y bajar
     visor.js          El modelo en pantalla: girar, acercar, mover, enderezar, color y animación
     cad.worker.js     STEP e IGES → mallas, aparte de la página
+    step-partes.js    Divide un STEP grande para leerlo en paralelo
   actividades/codificador/  Herramienta «Codificador de Símbolos»
     simbolos.js       Los 26 símbolos
     imagen.js         Mensaje → símbolos y JPG con el alfabeto

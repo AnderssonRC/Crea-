@@ -9,37 +9,54 @@ const FOV = 35;
 
 const NEUTRO = "#b9bec4"; // gris para lo que llega sin color
 
-/** STEP e IGES: los convierte cad.worker.js. alCrear recibe el worker, para poder cortarlo. */
-function leerCAD(buffer, formato, alCrear) {
-  return new Promise((ok, mal) => {
-    const w = new Worker(new URL("./cad.worker.js?v=20261226e", import.meta.url));
-    alCrear(w);
-    w.onerror = (e) => { w.terminate(); mal(new Error(e.message || "No cargó el lector CAD")); };
-    w.onmessage = ({ data }) => {
-      w.terminate();
-      if (data.error) return mal(new Error(data.error));
-      const grupo = new THREE.Group();
-      for (const m of data.mallas) {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.BufferAttribute(m.posicion, 3));
-        g.setIndex(new THREE.BufferAttribute(m.indice, 1));
-        if (m.normal) g.setAttribute("normal", new THREE.BufferAttribute(m.normal, 3)); else g.computeVertexNormals();
-        const mat = new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide });
-        if (m.caras.length) { // cada cara puede traer su color
-          const base = m.color || new THREE.Color(NEUTRO).toArray(), c = new Float32Array(m.posicion.length);
-          for (let i = 0; i < c.length; i += 3) c.set(base, i);
-          for (const f of m.caras) for (let i = f.first * 3; i < (f.last + 1) * 3; i++) c.set(f.color, m.indice[i] * 3);
-          g.setAttribute("color", new THREE.BufferAttribute(c, 3));
-          mat.vertexColors = true;
-        } else if (m.color) mat.color.setRGB(...m.color);
-        const malla = new THREE.Mesh(g, mat);
-        malla.name = m.nombre;
-        grupo.add(malla);
-      }
-      ok(grupo);
-    };
-    w.postMessage({ buffer, formato }, [buffer]);
+/** STEP e IGES: los convierte cad.worker.js. Un STEP grande se lee por partes, en varios
+ *  procesos a la vez. alCrear recibe { terminate } para poder cortarlo; alAvanzar, de 0 a 1. */
+async function leerCAD(buffer, formato, alCrear, alAvanzar) {
+  const procesos = [], cortes = [];
+  let cortado = false;
+  const terminate = () => { cortado = true; procesos.forEach(w => w.terminate()); cortes.forEach(f => f(new Error("Cortado"))); };
+  alCrear({ terminate });
+  const crear = () => { const w = new Worker(new URL("./cad.worker.js?v=20261226f", import.meta.url)); procesos.push(w); return w; };
+  const pedir = (w, datos, ceder = []) => new Promise((ok, mal) => {
+    if (cortado) return mal(new Error("Cortado"));
+    cortes.push(mal);
+    w.onerror = (e) => mal(new Error(e.message || "No cargó el lector CAD"));
+    w.onmessage = ({ data }) => (data.error ? mal(new Error(data.error)) : ok(data));
+    w.postMessage(datos, ceder);
   });
+  try {
+    const primero = crear();
+    let mallas = null;
+    const partes = formato === "step" && buffer.byteLength > 2e6 ? (await pedir(primero, { dividir: buffer })).partes : null;
+    if (partes) {
+      const total = partes.length, n = Math.min(3, total, Math.max(1, (navigator.hardwareConcurrency || 2) - 1));
+      let hechas = 0;
+      const turno = async (w) => {
+        const mias = [];
+        while (partes.length) { const p = partes.pop(); mias.push(...(await pedir(w, { buffer: p, formato }, [p])).mallas); alAvanzar(++hechas / total); }
+        return mias;
+      };
+      try { mallas = (await Promise.all([primero, ...Array.from({ length: n - 1 }, crear)].map(turno))).flat(); }
+      catch (e) { // una parte no se dejó leer sola: se lee el archivo entero, más lento
+        if (cortado) throw e;
+        console.warn("STEP por partes:", e);
+        procesos.splice(0).forEach(w => w.terminate());
+      }
+    }
+    if (!mallas) mallas = (await pedir(procesos[0] || crear(), { buffer, formato })).mallas;
+    const grupo = new THREE.Group();
+    for (const m of mallas) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(m.posicion, 3));
+      g.setIndex(new THREE.BufferAttribute(m.indice, 1));
+      if (m.normal) g.setAttribute("normal", new THREE.BufferAttribute(m.normal, 3)); else g.computeVertexNormals();
+      if (m.colores) g.setAttribute("color", new THREE.BufferAttribute(m.colores, 3));
+      const mat = new THREE.MeshStandardMaterial({ roughness: 0.55, side: THREE.DoubleSide, vertexColors: !!m.colores });
+      if (m.color) mat.color.setRGB(...m.color);
+      grupo.add(new THREE.Mesh(g, mat));
+    }
+    return grupo;
+  } finally { procesos.forEach(w => w.terminate()); }
 }
 
 /** FBX: espera las texturas que trae dentro y descarta las que quedaron en archivos aparte. */
@@ -77,8 +94,8 @@ function unificar(raiz) {
 }
 
 /** Lee los bytes. Devuelve { objeto, clips, zArriba }. */
-async function leer(buffer, formato, alCrear) {
-  if (formato === "step" || formato === "iges") return { objeto: await leerCAD(buffer, formato, alCrear), clips: [], zArriba: true };
+async function leer(buffer, formato, alCrear, alAvanzar) {
+  if (formato === "step" || formato === "iges") return { objeto: await leerCAD(buffer, formato, alCrear, alAvanzar), clips: [], zArriba: true };
   if (formato === "fbx") { const objeto = await leerFBX(buffer); return { objeto, clips: objeto.animations || [], zArriba: false }; }
   if (formato === "obj") {
     const { OBJLoader } = await import("../../vendor/three/OBJLoader.js");
@@ -155,8 +172,8 @@ export class Visor {
   }
 
   /** Muestra el modelo. Devuelve { animado, color }: color es el inicial si el archivo no trae ninguno, o "". */
-  async cargar(buffer, formato) {
-    const { objeto, clips, zArriba } = await leer(buffer, formato, (w) => { this.lector = w; if (this.muerto) w.terminate(); });
+  async cargar(buffer, formato, alAvanzar = () => {}) {
+    const { objeto, clips, zArriba } = await leer(buffer, formato, (w) => { this.lector = w; if (this.muerto) w.terminate(); }, alAvanzar);
     if (this.muerto) { soltar(objeto); return { animado: false, color: "" }; }
     unificar(objeto);
     this.modelo = objeto;

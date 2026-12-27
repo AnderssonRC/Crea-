@@ -66,7 +66,7 @@ function Modelo({ m, onSalir }) {
     (async () => {
       try {
         const [{ Visor }, datos] = await Promise.all([
-          import("../modelos3d/visor.js?v=20261226e"),
+          import("../modelos3d/visor.js?v=20261226f"),
           m.archivo ? m.archivo.arrayBuffer() : Drive.bajar(m, (p) => vivo && setAviso("Descargando de tu Drive… " + Math.round(p * 100) + " %"), corte.signal)
         ]);
         if (!vivo) return;
@@ -75,7 +75,7 @@ function Modelo({ m, onSalir }) {
         if (!vivo) return;
         try { visor.current = new Visor(lienzo.current); }
         catch (e) { console.error(e); throw Object.assign(new Error("Este navegador no pudo iniciar el 3D."), { codigo: "3d" }); }
-        const r = await visor.current.cargar(datos, Drive.formatoDe(m.nombre));
+        const r = await visor.current.cargar(datos, Drive.formatoDe(m.nombre), (p) => vivo && setAviso("Armando el modelo… " + Math.round(p * 100) + " %"));
         if (vivo) { setAnimado(r.animado); setColor(r.color); setAviso(""); }
       } catch (e) {
         if (!vivo) return;
