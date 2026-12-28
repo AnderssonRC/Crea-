@@ -53,12 +53,12 @@ export const MESAS = [
     tag: "Modelos",
     color: "oklch(46% 0.1 150)",
     band: "linear-gradient(135deg, oklch(60% 0.11 145), oklch(40% 0.09 155))",
-    cargar: () => import("./vistas/mesa-modelos3d.js?v=20261227d")
+    cargar: () => import("./vistas/mesa-modelos3d.js?v=20261227e")
   }
 ];
 
 export const RUTAS = {
-  "": { titulo: "Crea+", cargar: () => import("./vistas/inicio.js?v=20261227d") },
+  "": { titulo: "Crea+", cargar: () => import("./vistas/inicio.js?v=20261227e") },
   admin: { titulo: "Administración · Crea+", soloAdmin: true, cargar: () => import("./vistas/admin.js") },
   login: { titulo: "Crea+ · Ingreso", cargar: () => import("./vistas/login.js?v=20261223g") }
 };

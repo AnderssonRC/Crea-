@@ -12,7 +12,7 @@ import { svgLinea } from "../iconos.js?v=20261227b";
 import { crearPDF, descargar, nombreArchivo } from "../hojas3d/popup3d/plantilla.js?v=20261222";
 import { marcaLista } from "../hojas3d/marca.js?v=20261218";
 import { crearHuella, nivelHuella, LADO_HUELLA } from "../arte/motor.js?v=20261223j";
-import { dibujar, hojaLamina, HOJA, FONDOS, PALETAS } from "./lamina-arte.js?v=20261227d";
+import { dibujar, hojaLamina, hojasGrandes, reparto, HOJA, FONDOS, PALETAS } from "./lamina-arte.js?v=20261227e";
 import * as Drive from "./drive.js?v=20261227b";
 
 export const TIPO = "lamina3d";
@@ -57,8 +57,12 @@ function empacar(l, cabe) { for (const [n, q] of [[1600, 0.88], [1600, 0.78], [1
 
 async function bajarPDF(d) {
   await Promise.all([marcaLista, document.fonts.load("600 40px Fraunces"), document.fonts.load("500 20px Manrope"), document.fonts.load("700 20px Manrope")]).catch(() => {});
-  const c = hojaLamina(d, 300 / 2.54), b = await new Promise((ok, mal) => c.toBlob(x => (x ? ok(x) : mal(new Error("Sin memoria"))), "image/jpeg", 0.93));
-  descargar(crearPDF([{ jpg: new Uint8Array(await b.arrayBuffer()), width: c.width, height: c.height }], HOJA, d.titulo), nombreArchivo("lamina " + d.titulo + (d.gris ? " bn" : ""), ".pdf"));
+  const hojas = [], n = d.hojas || 1;
+  for (const c of n > 1 ? hojasGrandes(d, n) : [hojaLamina(d, 300 / 2.54)]) {
+    const b = await new Promise((ok, mal) => c.toBlob(x => (x ? ok(x) : mal(new Error("Sin memoria"))), "image/jpeg", 0.93));
+    hojas.push({ jpg: new Uint8Array(await b.arrayBuffer()), width: c.width, height: c.height }); c.width = 0;
+  }
+  descargar(crearPDF(hojas, n > 1 ? reparto(n).hoja : HOJA, d.titulo), nombreArchivo("lamina " + (n > 1 ? n + " hojas " : "") + (d.gris ? "bn " : "") + d.titulo, ".pdf"));
 }
 
 /** Borra la lámina: el enlace, lo guardado y, si no lo usa otra, el archivo de Drive. Devuelve false si Drive no se dejó. */
@@ -76,10 +80,16 @@ function Hoja({ d }) {
   const r = useRef(null);
   useEffect(() => {
     let vivo = true;
-    const pintar = () => { if (!vivo || !r.current || !d.dibujo) return; const c = hojaLamina(d, 44); r.current.width = c.width; r.current.height = c.height; r.current.getContext("2d").drawImage(c, 0, 0); };
+    const pintar = () => { if (!vivo || !r.current || !d.dibujo) return; const c = hojaLamina(d, 44); r.current.width = c.width; r.current.height = c.height; const x = r.current.getContext("2d"); x.drawImage(c, 0, 0);
+      if (d.hojas > 1) { // por dónde se parte
+        const g = reparto(d.hojas), k = 44 / g.e; x.strokeStyle = "#0b6b3a"; x.lineWidth = 3; x.setLineDash([12, 8]); x.beginPath();
+        for (let i = 1; i < g.cols; i++) { const v = (i * (g.w - 1) - g.x) * k; x.moveTo(v, 0); x.lineTo(v, c.height); }
+        for (let i = 1; i < g.filas; i++) { const v = (i * (g.h - 1) - g.y) * k; x.moveTo(0, v); x.lineTo(c.width, v); }
+        x.stroke();
+      } };
     pintar(); marcaLista.then(() => document.fonts.ready).then(pintar);
     return () => { vivo = false; };
-  }, [d.dibujo, d.titulo, d.frase, d.pared, d.enlace, d.gris]);
+  }, [d.dibujo, d.titulo, d.frase, d.pared, d.enlace, d.gris, d.hojas]);
   return html`<div class="l3-hoja"><canvas ref=${r} role="img" aria-label="Así saldrá la lámina"></canvas></div>`;
 }
 
@@ -92,7 +102,7 @@ export default function Lamina({ sesion, origen, foto, a: ajustes, ponerA, tono 
   const [id, setId] = useState(() => artefactoId || idLargo()), [dibujo, setDibujo] = useState(null), [imagen, setImagen] = useState(null);
   const [huella, setHuella] = useState(null), [avance, setAvance] = useState(0), [modelo, setModelo] = useState(null), [mov, setMov] = useState(() => origen ? repartirClips(origen.clips, origen.clip) : null);
   const [ocupado, setOcupado] = useState(""), [error, setError] = useState(""), [hecha, setHecha] = useState(null), elegir = useRef(null), archivo = useRef(null); // hecha = { dibujo, clave } de la ya publicada
-  const viejo = !!artefactoId, [gris, setGris] = useState(false); // solo cambia la impresión: el código y la huella son los mismos
+  const viejo = !!artefactoId, [gris, setGris] = useState(false), [hojas, setHojas] = useState(1); // solo cambia la impresión: el código y la huella son los mismos
 
   /* --- una guardada --- */
   useEffect(() => {
@@ -153,7 +163,7 @@ export default function Lamina({ sesion, origen, foto, a: ajustes, ponerA, tono 
     catch { setError("No se pudo leer esa imagen. Usa JPG, PNG o WebP."); } finally { URL.revokeObjectURL(u); }
   }
 
-  const titulo = a ? a.titulo.trim() || "Modelo en 3D" : "", hoja = a && { titulo, frase: a.frase.trim(), pared: a.pared, dibujo, enlace: enlaceDe(id), gris };
+  const titulo = a ? a.titulo.trim() || "Modelo en 3D" : "", hoja = a && { titulo, frase: a.frase.trim(), pared: a.pared, dibujo, enlace: enlaceDe(id), gris, hojas };
   const claveT = a && mov ? JSON.stringify([a.titulo, a.frase, a.pared, mov.pasos, mov.todo]) : "", nivel = huella && !huella.falla ? nivelHuella(huella) : -1;
   const publicada = !!hecha && (viejo || hecha.dibujo === dibujo), alDia = publicada && hecha.clave === claveT;
 
@@ -243,7 +253,9 @@ export default function Lamina({ sesion, origen, foto, a: ajustes, ponerA, tono 
         </div>`}
         <div class="l3-sec" style="border-bottom:none;"><h2>Impresión</h2>
           ${chips([[false, "A color"], [true, "Blanco y negro"]], gris, setGris)}
-          <p class="l3-n" style="margin-bottom:12px;">La misma lámina sirve de las dos formas: el modelo siempre aparece a color en el celular.</p>
+          <p class="l3-n">El modelo siempre aparece a color en el celular.</p>
+          <div class="l3-l">Tamaño</div>${chips([[1, "1 hoja"], [2, "2 hojas"], [4, "4 hojas"], [9, "9 hojas"]], hojas, setHojas)}
+          <p class="l3-n" style="margin-bottom:12px;">${hojas === 1 ? "Hoja carta, con el dibujo de 18 cm." : "Hojas carta que se recortan y se pegan: el dibujo queda de " + reparto(hojas).dibujo + " cm. Cada hoja dice dónde va; imprímelas todas con la misma escala."}</p>
           ${viejo ? html`<div class="l3-fila" style="margin-top:0;"><button class="m3-b fuerte" disabled=${!!ocupado || !dibujo || !alDia} onClick=${pdf}>Descargar PDF</button><button class="m3-b" disabled=${!!ocupado || alDia} onClick=${guardarTextos}>Guardar cambios</button></div>
               <p class="l3-n">El dibujo y el código no cambian: lo que ya imprimiste sigue sirviendo.</p>`
             : alDia ? html`<button class="m3-b fuerte" disabled=${!!ocupado} onClick=${pdf}>Descargar PDF otra vez</button>`

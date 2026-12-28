@@ -84,6 +84,30 @@ function aGrises(l) {
   const c = l.getContext("2d");
   for (let y = 0; y < l.height; y += 256) { const h = Math.min(256, l.height - y), i = c.getImageData(0, y, l.width, h), d = i.data; for (let k = 0; k < d.length; k += 4) d[k] = d[k + 1] = d[k + 2] = (d[k] + d[k + 1] + d[k + 2]) / 3; c.putImageData(i, 0, y); }
 }
+/* ---------- en grande: la lámina repartida en varias hojas carta que se pegan ---------- */
+const MARGEN = 1, PEGA = 1, UTIL = { x: 0.9, y: 0.8, w: 19.79, h: 26.9 }; // cm. PEGA: lo que una hoja monta sobre otra; UTIL: la lámina sin sus bordes blancos
+/** Medidas del reparto. n = 2 (hojas acostadas), 4 o 9. dibujo = lado del dibujo ya pegado, en cm. */
+export function reparto(n) {
+  const cols = n === 9 ? 3 : n === 4 ? 2 : 1, filas = n / cols, hoja = n === 2 ? { w: HOJA.h, h: HOJA.w } : HOJA, w = hoja.w - 2 * MARGEN, h = hoja.h - 2 * MARGEN;
+  const W = cols * (w - PEGA) + PEGA, H = filas * (h - PEGA) + PEGA, e = Math.min(W / UTIL.w, H / UTIL.h);
+  return { n, cols, filas, hoja, w, h, W, H, e, x: (W - UTIL.w * e) / 2 - UTIL.x * e, y: (H - UTIL.h * e) / 2 - UTIL.y * e, dibujo: Math.round(18 * e) };
+}
+/** Las hojas, una por una para no llenar la memoria. d es la misma de hojaLamina. */
+export function* hojasGrandes(d, n) {
+  const g = reparto(n), k = 78.74, entera = hojaLamina(d, Math.min(160, k * g.e)), z = entera.width / HOJA.w, q = (v) => Math.round(v * k);
+  for (let i = 0; i < n; i++) {
+    const col = i % g.cols, fila = (i / g.cols) | 0, l = document.createElement("canvas"), c = l.getContext("2d"); l.width = q(g.hoja.w); l.height = q(g.hoja.h);
+    c.fillStyle = "#fff"; c.fillRect(0, 0, l.width, l.height); c.imageSmoothingQuality = "high";
+    c.save(); c.beginPath(); c.rect(q(MARGEN), q(MARGEN), q(g.w), q(g.h)); c.clip();
+    c.drawImage(entera, (g.x + MARGEN - col * (g.w - PEGA)) * k, (g.y + MARGEN - fila * (g.h - PEGA)) * k, entera.width * g.e * k / z, entera.height * g.e * k / z); c.restore();
+    c.strokeStyle = "#555"; c.lineWidth = 0.03 * k; c.setLineDash([0.25 * k, 0.18 * k]); c.beginPath(); // por aquí se recorta
+    if (col) { c.moveTo(q(MARGEN), 0); c.lineTo(q(MARGEN), l.height); } if (fila) { c.moveTo(0, q(MARGEN)); c.lineTo(l.width, q(MARGEN)); } c.stroke();
+    const sobre = [col && i, fila && i + 1 - g.cols].filter(Boolean).sort((a, b) => a - b); // las hojas que tapa
+    c.fillStyle = "#555"; c.font = "500 " + 0.3 * k + "px Manrope, Arial, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; // en un borde que se recorta o queda tapado
+    c.fillText("Hoja " + (i + 1) + " de " + n + ". " + (sobre.length ? "Recorta por la línea punteada y pégala sobre " + (sobre.length > 1 ? "las hojas " : "la hoja ") + sobre.join(" y ") + "." : "No la recortes: las demás se pegan encima."), l.width / 2, fila < g.filas - 1 ? l.height - 0.6 * k + 0.1 * k : 0.6 * k);
+    yield l;
+  }
+}
 /** La hoja completa, a k píxeles por cm. d = { titulo, frase, dibujo, enlace, pared, gris }. */
 export function hojaLamina(d, k) {
   const l = document.createElement("canvas"), c = l.getContext("2d"); l.width = Math.round(HOJA.w * k); l.height = Math.round(HOJA.h * k);
@@ -98,7 +122,7 @@ export function hojaLamina(d, k) {
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) { const x = Math.round((qx + j * m) * k), y = Math.round((qy + i * m) * k); c.fillRect(x, y, Math.round((qx + (j + 1) * m) * k) - x, Math.round((qy + (i + 1) * m) * k) - y); }
   c.textAlign = "left"; c.fillStyle = "#2a1d14";
   pasosHoja(d.pared).forEach((t, i) => { c.font = "700 " + 0.46 * k + "px Manrope, Arial, sans-serif"; c.fillText(i + 1 + ".", 7.3 * k, (23.1 + i * 0.85) * k); c.font = "500 " + 0.46 * k + "px Manrope, Arial, sans-serif"; c.fillText(t, 8.1 * k, (23.1 + i * 0.85) * k); });
-  c.fillStyle = "#5c4636"; c.font = "500 " + 0.35 * k + "px Manrope, Arial, sans-serif"; c.fillText("Un dedo gira el modelo; dos dedos lo agrandan.", 7.3 * k, 25.75 * k);
+  c.fillStyle = "#5c4636"; c.font = "500 " + 0.35 * k + "px Manrope, Arial, sans-serif"; c.fillText("Un dedo gira el modelo; dos dedos lo agrandan y lo mueven.", 7.3 * k, 25.75 * k);
   pieMarca(c, k, HOJA);
   if (d.gris) aGrises(l);
   return l;

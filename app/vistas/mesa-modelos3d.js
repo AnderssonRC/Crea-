@@ -11,7 +11,7 @@ import { confirmar, avisar, notificar, lugar } from "../dialogo.js";
 import { db, collection, query, orderBy, limit, onSnapshot } from "../firebase.js";
 import { svgLinea, icono } from "../iconos.js?v=20261227b";
 import * as Drive from "../modelos3d/drive.js?v=20261227b";
-import Lamina, { ajustesNuevos, eliminarLamina, TIPO } from "../modelos3d/lamina.js?v=20261227d";
+import Lamina, { ajustesNuevos, eliminarLamina, TIPO } from "../modelos3d/lamina.js?v=20261227e";
 
 const INICIO = "#/modelos3d", VER = "#/modelos3d/ver", ACEPTA = Drive.EXTENSIONES.join(","), MAX_MB = 200;
 const FONDO = "oklch(96.6% 0.012 72)", PAPEL = "oklch(99.5% 0.004 75)", BORDE = "oklch(90.5% 0.014 65)", TINTA = "oklch(27% 0.035 45)", TINTA2 = "oklch(47% 0.025 52)", VERDE = "oklch(42% 0.1 150)", ROJO = "oklch(48% 0.16 25)";
@@ -78,7 +78,7 @@ function Modelo({ m, sesion, onSalir }) {
     (async () => {
       try {
         const [{ Visor }, datos] = await Promise.all([
-          import("../modelos3d/visor.js?v=20261227d"),
+          import("../modelos3d/visor.js?v=20261227e"),
           m.archivo ? m.archivo.arrayBuffer() : Drive.bajar(m, (p) => vivo && setAviso("Descargando de tu Drive… " + Math.round(p * 100) + " %"), corte.signal)
         ]);
         if (!vivo) return;

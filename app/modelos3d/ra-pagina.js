@@ -1,7 +1,7 @@
 // ra-pagina.js — página pública lamina.html?v=<id>: lee la lámina (arte/{id}) y abre el visor.
 // No carga Firebase ni pide cuenta. El modelo baja del Drive del docente, que lo compartió al crear la lámina.
 
-import { portada } from "./ra.js?v=20261227d";
+import { portada } from "./ra.js?v=20261227e";
 import { urlPublica } from "./publico.js?v=20261227b";
 
 const PROYECTO = "creamas-c15e3"; // el mismo de app/firebase.js

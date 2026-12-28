@@ -19,6 +19,7 @@ const CSS = `
 .ra .rotulo{text-align:center;font-size:17px;font-weight:700;line-height:1.3;}
 .ra .fila{display:flex;gap:8px;justify-content:center;}
 .ra .fila button{flex:1 1 0;max-width:210px;min-height:46px;padding:6px 8px;font-size:15px;line-height:1.15;background:#fffaf2;color:#2a1d14;}
+.ra .recto{position:absolute;right:12px;bottom:calc(100% + 12px);min-height:44px;padding:6px 14px;font-size:15px;background:rgba(29,17,10,.85);color:#fffaf2;border:1.5px solid #ffd08a;} .ra .recto[hidden],.ra.pantalla .recto{display:none;}
 .ra .fila button.suave{background:none;color:#ffd08a;border:1.5px solid #7a5230;}
 `;
 
@@ -37,7 +38,7 @@ let listo = null;
 const traerModelo = (url, avance) => (listo = listo || (async () => {
   const [THREE, { OrbitControls }, { RoomEnvironment }, V, r] = await Promise.all([
     import("../../vendor/three.module.min.js"), import("../../vendor/three/OrbitControls.js"), import("../../vendor/three/RoomEnvironment.js"),
-    import("./visor.js?v=20261227d"), fetch(url)]);
+    import("./visor.js?v=20261227e"), fetch(url)]);
   if (!r.ok) throw Object.assign(new Error("Modelo: " + r.status), { name: r.status === 404 || r.status === 403 ? "SinModelo" : "Red" });
   let n = 0;
   const contar = new TransformStream({ transform(b, c) { n += b.length; avance(n); c.enqueue(b); } });
@@ -141,7 +142,8 @@ async function abrir(conCamara, d) {
     if (pasos.length && completo) f2.append(bTodo);
     if (conCamara) f2.append(bVista, bApoyo); else f2.append(boton("Salir", cerrar, "suave"));
     if (hay) pie.append(f1);
-    pie.append(f2);
+    const bRecto = boton("Volver a su lugar", () => { enderezar(); if (raiz.classList.contains("suelta")) soltar(); }, "recto"); bRecto.hidden = true;
+    pie.append(f2, bRecto);
 
     /* --- dónde está parado --- */
     let pantalla = !conCamara, pared = !!d.pared;
@@ -156,7 +158,7 @@ async function abrir(conCamara, d) {
     }
     function verEnPantalla(si) {
       pantalla = si; raiz.classList.toggle("pantalla", si); orbita.enabled = si;
-      if (si) { usuario.rotation.y = 0; usuario.scale.setScalar(1); ancla.matrix.identity(); ancla.visible = true; }
+      if (si) { enderezar(); ancla.matrix.identity(); ancla.visible = true; }
       else ancla.visible = !!meta;
       apoyar(); medir(); if (si) encuadrar(); else if (meta) soltar(); rotular();
     }
@@ -179,18 +181,39 @@ async function abrir(conCamara, d) {
       mirador.aspect = w / h; mirador.updateProjectionMatrix();
     };
 
-    /* --- con los dedos: girar con uno, agrandar con dos (en pantalla lo hace orbita) --- */
-    const dedos = new Map(); let abertura = 0;
+    /* --- con los dedos: uno lo gira hacia cualquier lado, dos lo agrandan y lo mueven (en pantalla lo hace orbita) --- */
+    const dedos = new Map(), corrido = new THREE.Vector3(), medio = new THREE.Vector3(0, alto / 2, 0), Y = new THREE.Vector3(0, 1, 0); let abertura = 0, vertical = 0;
     const separacion = () => { const [a, b] = [...dedos.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-    r.domElement.addEventListener("pointerdown", e => { dedos.set(e.pointerId, { x: e.clientX, y: e.clientY }); abertura = dedos.size === 2 ? separacion() : 0; });
+    const eje = () => Y.clone().applyQuaternion(usuario.quaternion); // hacia dónde apunta la parte de arriba del modelo
+    /** Gira alrededor del centro del modelo, no de su base, y crece sin despegarse del papel. */
+    function colocar() {
+      const k = usuario.scale.x; usuario.position.copy(medio).multiplyScalar(k).add(corrido).sub(medio.clone().multiplyScalar(k).applyQuaternion(usuario.quaternion));
+      const piso = Math.max(0, 1 - eje().angleTo(Y) / 0.35); // inclinado ya no se apoya: su sombra en el papel se va
+      sombra.material.opacity = piso; proyectada.material.opacity = 0.38 * piso;
+      bRecto.hidden = Math.abs(k - 1) < 0.02 && corrido.length() < 0.02 && usuario.quaternion.angleTo(new THREE.Quaternion()) < 0.02;
+    }
+    function enderezar() { usuario.quaternion.identity(); usuario.scale.setScalar(1); corrido.set(0, 0, 0); colocar(); }
+    /** Lleva una dirección de la vista (derecha, arriba) a la lámina. */
+    const enLamina = (v) => v.applyQuaternion(q.clone().multiply(apoyo.quaternion).invert());
+    r.domElement.addEventListener("pointerdown", e => { dedos.set(e.pointerId, { x: e.clientX, y: e.clientY }); abertura = dedos.size === 2 ? separacion() : 0; if (dedos.size === 1) vertical = 0; });
     window.addEventListener("pointermove", e => {
       const d = dedos.get(e.pointerId); if (!d || !vivo) return;
-      const dx = e.clientX - d.x; d.x = e.clientX; d.y = e.clientY;
-      if (pantalla) return;
-      if (dedos.size === 1) usuario.rotation.y += dx * 0.01;
-      else if (dedos.size === 2 && abertura) { const s = separacion(); usuario.scale.setScalar(THREE.MathUtils.clamp(usuario.scale.x * s / abertura, 0.4, 5)); abertura = s; }
+      const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY;
+      if (pantalla || !meta) return;
+      if (dedos.size === 1) {
+        const alReves = eje().applyQuaternion(q.clone().multiply(apoyo.quaternion)).y < -0.2; // de cabeza, que siga al dedo
+        usuario.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(Y, dx * (alReves ? -0.01 : 0.01)));
+        vertical += dy; // un giro de lado con el pulso torcido no lo inclina
+        if (Math.abs(vertical) > 14) { vertical = Infinity; usuario.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(enLamina(new THREE.Vector3(1, 0, 0)), dy * 0.01)); }
+        usuario.quaternion.normalize(); colocar();
+      }
+      else if (dedos.size === 2 && abertura) { const s = separacion(); usuario.scale.setScalar(THREE.MathUtils.clamp(usuario.scale.x * s / abertura, 0.4, 5)); abertura = s;
+        const D = -medio.clone().applyMatrix4(usuario.matrixWorld).z, P = ojo.projectionMatrix.elements, por = D / meta.s.x / 2; // cada dedo aporta la mitad
+        corrido.add(enLamina(new THREE.Vector3(dx * por / (r.domElement.clientWidth / 2) / P[0], -dy * por / (r.domElement.clientHeight / 2) / P[5], 0))).clampLength(0, 2.5); colocar(); }
     });
-    for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, e => { dedos.delete(e.pointerId); abertura = 0; });
+    for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, e => { if (!dedos.delete(e.pointerId)) return; abertura = 0; vertical = 0;
+      const u = eje(); if (vivo && !pantalla && u.angleTo(Y) < 0.14) { usuario.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(u, Y)); colocar(); } // casi derecho: se asienta
+    });
 
     /* --- la cámara dice dónde está la lámina --- */
     let meta = null; // { p, q, s }: posición, giro y tamaño a los que se desliza
@@ -211,7 +234,8 @@ async function abrir(conCamara, d) {
       raiz.classList.add("suelta");
       const vw = raiz.clientWidth, vh = raiz.clientHeight, e = Math.max(vw / W, vh / H), util = vh - pie.offsetHeight; // lo que dejan libre los botones
       const fx = vw / (W * e), fy = util / (H * e), subir = pie.offsetHeight / (H * e), P = ojo.projectionMatrix.elements;
-      const centro = pared ? new THREE.Vector3(0, 0, fondo / 2) : new THREE.Vector3(0, 0, alto / 2 * usuario.scale.x);
+      usuario.updateMatrix(); apoyo.updateMatrix();
+      const centro = medio.clone().applyMatrix4(usuario.matrix).applyMatrix4(apoyo.matrix);
       const brazo = centro.multiply(meta.s).applyQuaternion(meta.q), aqui = brazo.clone().add(meta.p), R = radio * usuario.scale.x * meta.s.x;
       const cabe = Math.max(P[0] * R / (0.95 * fx), P[5] * R / (0.95 * fy)), D = -aqui.z; // distancia a la que llena la vista
       const x = P[0] * aqui.x / D, y = P[5] * aqui.y / D - subir;
