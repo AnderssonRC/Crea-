@@ -18,7 +18,7 @@ import * as F from "../hojas3d/murales/foto.js?v=20261222";
 import { lienzoMural, hojaMural, medidaTxt } from "../hojas3d/murales/arte.js?v=20261222";
 import { hojaGuiaArte } from "./guia.js?v=20261223j";
 import { crearHuella, nivelHuella, LADO_HUELLA } from "./motor.js?v=20261223j";
-import { crearContenido, tieneContenido, fuenteDe, TIPOS_CONTENIDO, MOVIMIENTOS, FONDOS } from "./contenido.js?v=20261223j";
+import { crearContenido, tieneContenido, fuenteDe, TIPOS_CONTENIDO, MODOS, ENCAJES, MOVIMIENTOS, FONDOS } from "./contenido.js?v=20261227b";
 
 /** Qué debe saber el docente de cada página de video. */
 const NOTAS = {
@@ -36,8 +36,9 @@ function avisoEnlace(u) {
   if (/drive\.google\.com\/drive/i.test(u)) return "Ese enlace es de una carpeta. Abre el archivo y copia su enlace.";
   return "Ese enlace no se reconoce. Copia el del video, no el de la página principal ni el del perfil.";
 }
-import { abrirVisor, mensajeCamara } from "./visor.js?v=20261223j";
-import { MESA, TIPO, MAX_PIEZAS, CANTIDADES, idLargo, estadoNuevo, piezaNueva, repartir, comoMural, geoDe, claveDe, serializar, deserializar, listas, documentoPublico } from "./estado.js?v=20261223j";
+import { PanelRespuestas } from "./respuestas.js?v=20261227b";
+import { abrirVisor, mensajeCamara } from "./visor.js?v=20261227b";
+import { MESA, TIPO, MAX_PIEZAS, CANTIDADES, idLargo, estadoNuevo, piezaNueva, repartir, comoMural, geoDe, claveDe, serializar, deserializar, listas, documentoPublico } from "./estado.js?v=20261227b";
 
 const MAX_NUBE = 850000;
 const FONDO = "oklch(96.6% 0.012 72)", PAPEL = "oklch(99.5% 0.004 75)", BORDE = "oklch(90.5% 0.014 65)";
@@ -125,7 +126,7 @@ function Hojas({ p, img, titulo }) {
 export default function EditorArte({ sesion, artefactoId, onSalir }) {
   const uidU = sesion.user.uid;
   const [e, setE] = useState(estadoNuevo), [cargando, setCargando] = useState(!!artefactoId), [creado, setCreado] = useState(0), [guardado, setGuardado] = useState(0), [sucio, setSucio] = useState(false);
-  const [sel, setSel] = useState(""), [vista, setVista] = useState("previa"), [ocupado, setOcupado] = useState(""), [calc, setCalc] = useState({ id: "", pct: 0, error: "" }), [enlace, setEnlace] = useState(false), [modal, setModal] = useState(false), [, repintar] = useState(0);
+  const [sel, setSel] = useState(""), [vista, setVista] = useState("previa"), [ocupado, setOcupado] = useState(""), [calc, setCalc] = useState({ id: "", pct: 0, error: "" }), [enlace, setEnlace] = useState(false), [modal, setModal] = useState(false), [verResp, setVerResp] = useState(false), [, repintar] = useState(0);
   const idDoc = useRef(artefactoId || idLargo()), imgs = useRef(new Map()), blobs = useRef(new Map()), videos = useRef(new Map()), visor = useRef(null), actual = useRef(e); actual.current = e;
   const p = e.piezas.find(q => q.id === sel) || e.piezas[0] || null, img = p && imgs.current.get(p.foto.img), local = p ? videos.current.get(p.id) || "" : "", geo = p && geoDe(p);
 
@@ -217,7 +218,7 @@ export default function EditorArte({ sesion, artefactoId, onSalir }) {
     } catch (err) { console.error(err); notificar("No se pudo guardar. Revisa tu conexión.", ancla, "error"); return false; } finally { setOcupado(""); }
   }
   async function borrarEnlace(ev) {
-    const ancla = ev.currentTarget; if (!(await confirmar({ titulo: "¿Quitar el enlace?", mensaje: "Quien lo tenga ya no podrá ver nada. Tu trabajo se conserva.", aceptar: "Quitar enlace", peligro: true }))) return;
+    const ancla = ev.currentTarget; if (!(await confirmar({ titulo: "¿Quitar el enlace?", mensaje: "Quien lo tenga ya no podrá ver nada. Tu trabajo y las respuestas recibidas se conservan.", aceptar: "Quitar enlace", peligro: true }))) return;
     try { await quitarEnlace(idDoc.current); setEnlace(false); } catch (err) { console.error(err); notificar("No se pudo quitar. Revisa tu conexión.", ancla, "error"); }
   }
   async function bajarAjustes() { const fotos = []; for (const q of e.piezas) if (blobs.current.has(q.foto.img)) fotos.push({ id: q.foto.img, data: await leerDataURL(blobs.current.get(q.foto.img)) }); descargar(new Blob([JSON.stringify(serializar({ ...e, titulo: tituloFinal() }, fotos))], { type: "application/json" }), nombreArchivo(tituloFinal(), ".crea.json")); }
@@ -237,6 +238,7 @@ export default function EditorArte({ sesion, artefactoId, onSalir }) {
       <span style="flex:1;font-size:12.5px;font-weight:600;color:oklch(80% 0.03 60);">${sucio ? "Cambios sin guardar" : guardado ? "Guardado " + haceCuanto(guardado) : ""}</span>
       ${hay ? html`<button class="ar-b ar-osc" disabled=${!!ocupado} onClick=${(ev) => guardar(ev.currentTarget)}>${ocupado === "guardar" ? "Guardando…" : "Guardar"}</button>
         <button class="ar-b ar-osc" onClick=${probar}>${IC.camara} Probar con la cámara</button>
+        ${guardado > 0 && html`<button class="ar-b ar-osc" onClick=${() => setVerResp(true)}>Respuestas</button>`}
         <button class="ar-b ar-prim" onClick=${() => setModal(true)}>${IC.compartir} Compartir</button>` : html`<button class="ar-b ar-osc" onClick=${abrirAjustes}>Abrir archivo de ajustes</button>`}
     </div>
     ${!hay ? html`<div class="ar-inicio"><button class="ar-soltar" onClick=${subir}><span style="color:${NARANJA};">${IC.foto}</span><h1 style="font-family:'Fraunces',serif;font-weight:600;font-size:27px;margin:12px 0 8px;">Sube una o varias imágenes</h1><span style="font-size:15px;line-height:1.5;color:${TINTA2};">También puedes arrastrarlas aquí. Funcionan mejor las que tienen muchos detalles y contrastes; un dibujo de pocas líneas o un fondo liso cuesta reconocerlo.</span></button></div>` : html`<div class="ar-cuerpo">
@@ -253,11 +255,14 @@ export default function EditorArte({ sesion, artefactoId, onSalir }) {
             <label class="ar-l">Movimiento<select class="ar-c" value=${c.frase.movimiento} onChange=${(ev) => ponerCont({ movimiento: ev.target.value })}>${Object.entries(MOVIMIENTOS).map(([k, n]) => html`<option key=${k} value=${k}>${n}</option>`)}</select></label>
             <div style="margin-top:11px;"><${Seg} rotulo="Fondo" op=${Object.entries(FONDOS)} v=${c.frase.fondo} on=${(v) => ponerCont({ fondo: v })}/></div>`}
           ${c.tipo === "pregunta" && html`<label class="ar-l">Pregunta<textarea class="ar-c" rows="2" maxlength="280" value=${c.pregunta.texto} onInput=${(ev) => ponerCont({ texto: ev.target.value })}></textarea></label>
-            <div class="ar-l">Opciones (si quieres). Marca la correcta.</div>
-            ${c.pregunta.opciones.map((o, i) => html`<div key=${i} class="ar-op"><input type="radio" name="correcta" aria-label=${"La opción " + (i + 1) + " es la correcta"} checked=${c.pregunta.correcta === i} disabled=${!o.trim()} onChange=${() => ponerCont({ correcta: i })}/><input class="ar-c" maxlength="80" aria-label=${"Opción " + (i + 1)} placeholder=${"Opción " + (i + 1)} value=${o} onInput=${(ev) => ponerCont({ opciones: c.pregunta.opciones.map((x, j) => (j === i ? ev.target.value : x)), ...(!ev.target.value.trim() && c.pregunta.correcta === i ? { correcta: -1 } : {}) })}/></div>`)}
+            <div style="margin-top:11px;"><${Seg} rotulo="Cómo se responde" op=${Object.entries(MODOS)} v=${c.pregunta.modo} on=${(v) => ponerCont({ modo: v })}/></div>
+            ${c.pregunta.modo === "abierta" ? html`<p class="ar-n">Quien responde escribe su nombre y su respuesta. Las lees en «Respuestas», arriba.</p>` : html`<div class="ar-l">Opciones (si quieres). Marca la correcta.</div>
+            ${c.pregunta.opciones.map((o, i) => html`<div key=${i} class="ar-op"><input type="radio" name="correcta" aria-label=${"La opción " + (i + 1) + " es la correcta"} checked=${c.pregunta.correcta === i} disabled=${!o.trim()} onChange=${() => ponerCont({ correcta: i })}/><input class="ar-c" maxlength="80" aria-label=${"Opción " + (i + 1)} placeholder=${"Opción " + (i + 1)} value=${o} onInput=${(ev) => ponerCont({ opciones: c.pregunta.opciones.map((x, j) => (j === i ? ev.target.value : x)), ...(!ev.target.value.trim() && c.pregunta.correcta === i ? { correcta: -1 } : {}) })}/></div>`)}`}
             <label class="ar-l">Lo que se lee después de responder<textarea class="ar-c" rows="2" maxlength="280" value=${c.pregunta.respuesta} onInput=${(ev) => ponerCont({ respuesta: ev.target.value })}></textarea></label>`}
           ${c.tipo === "video" && html`<label class="ar-l">Enlace del video o audio<input class="ar-c" type="url" maxlength="500" placeholder="Pega aquí el enlace" value=${c.video.url} onInput=${(ev) => ponerCont({ url: ev.target.value })}/></label>
             ${c.video.url.trim() && !fuente && html`<p class="ar-n" style="color:${ROJO};">${avisoEnlace(c.video.url)}</p>`}
+            ${geo.H > geo.W && (local || (fuente && !fuente.tocable)) && html`<div class="ar-l">En esta hoja vertical</div><div style="margin-top:5px;"><${Seg} rotulo="Cómo ocupa la hoja" op=${Object.entries(ENCAJES)} v=${c.video.encaje} on=${(v) => ponerCont({ encaje: v })}/></div>
+              ${c.video.encaje === "llenar" && !(fuente && fuente.corto && !local) && html`<p class="ar-n">Si el video es horizontal, se ve la parte del centro y se recortan los lados.</p>`}`}
             <p class="ar-n">${(fuente && NOTAS[fuente.tipo]) || NOTAS.youtube}</p>
             <p class="ar-n">Sirven enlaces de YouTube, Vimeo, Drive, Spotify, Archive.org, Cloudinary, Streamable o un archivo .mp4. Todo se reproduce dentro de la página.</p>
             ${local ? html`<p class="ar-n"><b>Usando un video de este equipo.</b> Sirve para probar aquí; no viaja en el enlace.</p><button class="ar-b ar-sua" style="margin-top:8px;" onClick=${quitarLocal}>Dejar de usarlo</button>` : html`<button class="ar-b ar-sua" style="margin-top:10px;" onClick=${videoLocal}>Probar con un video de este equipo</button>`}`}
@@ -283,9 +288,10 @@ export default function EditorArte({ sesion, artefactoId, onSalir }) {
         </div>
         <div class="ar-sec"><h2>Copia con las fotos</h2><p class="ar-n" style="margin:0;">Guarda en tu equipo un archivo con las fotos y todos los ajustes, para seguir otro día.</p><div class="ar-fila"><button class="ar-b ar-sua" onClick=${bajarAjustes}>Descargar</button><button class="ar-b ar-sua" onClick=${abrirAjustes}>Abrir uno</button></div></div>
       </aside></div>`}
+    ${verResp && html`<${PanelRespuestas} uid=${uidU} id=${idDoc.current} onCerrar=${() => setVerResp(false)}/>`}
     ${modal && html`<div class="ar-modal" onClick=${(ev) => { if (ev.target === ev.currentTarget) setModal(false); }} onKeyDown=${(ev) => { if (ev.key === "Escape") setModal(false); }}><div role="dialog" aria-modal="true" aria-labelledby="ar-comp">
       <h2 id="ar-comp">Compartir</h2>
-      ${enlace ? html`<p class="ar-n" style="font-size:14px;margin:0;">Quien lo abra en el celular permite la cámara y apunta a la imagen impresa. No necesita cuenta.</p>
+      ${enlace ? html`<p class="ar-n" style="font-size:14px;margin:0;">Quien lo abra en el celular permite la cámara y apunta a la imagen impresa. No necesita cuenta. Lo que elija en las preguntas con opciones llega sin su nombre a «Respuestas»; lo que escriba, con el nombre que ponga.</p>
         <input class="ar-c" style="margin-top:12px;" readonly aria-label="Enlace" value=${url} onFocus=${(ev) => ev.target.select()}/>
         ${sucio && html`<p class="ar-n" style="color:${ROJO};">Hay cambios que el enlace todavía no muestra.</p>`}
         <div class="ar-fila">${sucio && html`<button class="ar-b ar-prim" disabled=${!!ocupado} onClick=${(ev) => guardar(ev.currentTarget, true)}>Actualizar el enlace</button>`}<a class=${"ar-b " + (sucio ? "ar-sua" : "ar-prim")} href=${"https://wa.me/?text=" + encodeURIComponent(tituloFinal() + "\nAbre el enlace, permite la cámara y apunta a la imagen:\n" + url)} target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="ar-b ar-sua" onClick=${(ev) => copiarConAviso(url, ev.currentTarget)}>Copiar enlace</button><button class="ar-b ar-sua" style="color:${ROJO};" onClick=${borrarEnlace}>Quitar enlace</button></div>`

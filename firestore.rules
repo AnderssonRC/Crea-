@@ -98,6 +98,30 @@ service cloud.firestore {
       allow delete: if esAdmin() || (aprobado() && resource.data.duenio == request.auth.uid);
     }
 
+    // ---- Arte con video: respuestas de quienes abren el enlace ----
+    // usuarios/{uid}/artefactos/{id}/respuestas/{rid}: { pregunta, respuesta, bien, creado, nombre? }
+    //   bien    1 correcta, 0 incorrecta, -1 la pregunta no tiene correcta
+    //   creado  hora del servidor
+    //   nombre  solo en las respuestas escritas: el que pone quien responde. Las de
+    //           opciones no llevan ningún dato de la persona.
+    // Se crean SIN cuenta, solo mientras el enlace
+    // arte/{id} exista y sea de ese docente. Nadie las cambia; solo el docente las lee y borra.
+    function respuestaValida(d) {
+      return d.keys().hasOnly(['pregunta', 'respuesta', 'bien', 'creado', 'nombre'])
+        && d.keys().hasAll(['pregunta', 'respuesta', 'bien', 'creado'])
+        && d.pregunta is string && d.pregunta.size() <= 120
+        && d.respuesta is string && d.bien in [-1, 0, 1]
+        && ((!('nombre' in d) && d.respuesta.size() <= 80)
+          || ('nombre' in d && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 60
+            && d.respuesta.size() > 0 && d.respuesta.size() <= 500 && d.bien == -1))
+        && d.creado == request.time;
+    }
+    match /usuarios/{uid}/artefactos/{id}/respuestas/{rid} {
+      allow read, delete: if logueado() && request.auth.uid == uid;
+      allow create: if respuestaValida(request.resource.data)
+        && get(/databases/$(database)/documents/arte/$(id)).data.duenio == uid;
+    }
+
     // ---- Datos de trabajo de cada docente (app/data.js) ----
     match /usuarios/{uid}/datos/{clave} {
       allow read: if logueado() && (request.auth.uid == uid || esAdmin());

@@ -47,6 +47,7 @@ export const TIPO = {
   diagrama: { nombre: "Diagrama", icono: "diagrama", color: "oklch(50% 0.12 65)", tinte: "oklch(94.5% 0.04 80)" },
   lamina3d: { nombre: "Lámina en 3D", icono: "modelo3d", color: "oklch(42% 0.1 150)", tinte: "oklch(94.5% 0.04 150)" },
   artevideo: { nombre: "Arte con video", icono: "arteVideo", color: "oklch(48% 0.12 75)", tinte: "oklch(94.5% 0.05 85)" },
+  codificador: { nombre: "Símbolos", icono: "manos", color: "oklch(46% 0.08 45)", tinte: "oklch(94% 0.03 60)" },
   otro: { nombre: "Artefacto", icono: "caja", color: "oklch(46% 0.08 50)", tinte: "oklch(94% 0.025 65)" }
 };
 export const tipoDe = (t) => TIPO[t] || TIPO.otro;

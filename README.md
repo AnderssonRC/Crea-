@@ -37,7 +37,8 @@ app/
       estilos.js      Colores, letras, movimiento y adaptación a pantallas
       laminas.js      Láminas 2 a 8 y sus escenas
       dibujos.js      Catálogo, cantidades y dibujos tomados de las herramientas reales
-    inicio.js         Tablero: nombre, Artefactos creados, Mesas de taller
+    inicio.js         Tablero: saludo, Mesas de taller, Artefactos creados y franja izquierda
+    taller.js         Dibujos del Inicio: las mesas de trabajo (grandes y pequeñas) y el mesón del saludo
     admin.js          Aprobar / bloquear docentes
     mesa-hojas3d.js   Mesa «Artefactos en 3D» (id hojas3d): menú de herramientas y lo creado
     mesa-impresos.js  «Mesa de impresos creativos» (id impresos): galería para crear y lo guardado
@@ -60,6 +61,8 @@ app/
     imagen.js         Mensaje → símbolos y JPG con el alfabeto
     cifrado.js        El mensaje en símbolos, en pantalla
     grupal.js         «Crear Actividad Grupal»: una frase por grupo (2 a 20) y PDF con una hoja para cada uno
+    mensaje.js        «Un mensaje»: un solo texto y su JPG
+    guardado.js       Guardar y abrir ambos con curso y nombre (artefacto tipo codificador)
     editor.js         Pantalla (modo día / noche)
     referencia/       Copia del repositorio original (Codificaci-n-Did-ctico); la app no la usa
   arte/               Imagen impresa que muestra una frase, una pregunta o un video
@@ -163,11 +166,14 @@ reimprimir. La clave de API solo responde desde el sitio publicado: en `localhos
 
 ## El tablero
 
-- **Arriba:** tarjeta con el nombre de quien ingresó, saludo, reloj y cifras.
+- **Franja izquierda:** navegación; se pliega con su botón. En celular se abre desde la barra superior.
+- **Arriba:** saludo con el nombre de quien ingresó, de lado a lado, con reloj y cifras.
 - **A la derecha:** franja **Artefactos creados**: lee
   `usuarios/{uid}/artefactos` (los 40 más recientes por `editado`), con buscador
-  cuando hay más de 5. En celular pasa debajo del saludo, con desplazamiento lateral.
-- **Abajo:** **Mesas de taller**, tomadas de `MESAS` en `app/rutas.js`.
+  cuando hay más de 5. Se pliega con su botón. En celular pasa debajo del saludo, con
+  desplazamiento lateral. Lo plegado se recuerda en el navegador (`creamas_inicio`).
+- **Abajo:** **Mesas de taller**, tomadas de `MESAS` en `app/rutas.js`: puestos iguales y sin huecos.
+  El dibujo de cada una está en `app/vistas/taller.js` (una mesa nueva necesita el suyo).
 
 ### Artefacto
 

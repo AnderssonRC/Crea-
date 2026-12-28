@@ -6,11 +6,15 @@ export const TIPOS_CONTENIDO = { frase: "Frase", pregunta: "Pregunta", video: "V
 export const MOVIMIENTOS = { letras: "Se escribe letra por letra", cae: "Las palabras caen", flota: "Flota", late: "Late" };
 export const FONDOS = { oscuro: "Velo oscuro", claro: "Velo claro", ninguno: "Sin velo" };
 
+/** Cómo se responde una pregunta, y cómo ocupa un video horizontal una imagen vertical. */
+export const MODOS = { opciones: "Elegir una opción", abierta: "Escribir la respuesta" };
+export const ENCAJES = { llenar: "Llenar la hoja", completo: "Video completo" };
+
 export const contenidoNuevo = () => ({
   tipo: "frase",
   frase: { texto: "", movimiento: "letras", fondo: "oscuro" },
-  pregunta: { texto: "", opciones: ["", "", "", ""], correcta: -1, respuesta: "" },
-  video: { url: "" }
+  pregunta: { texto: "", modo: "opciones", opciones: ["", "", "", ""], correcta: -1, respuesta: "" },
+  video: { url: "", encaje: "llenar" }
 });
 
 /** Código de un video de YouTube (enlace normal, corto, Shorts o en vivo); "" si no lo es. */
@@ -28,7 +32,7 @@ export const esVideoDirecto = (url) => /^https:\/\/[^\s"'<>]+\.(mp4|webm|m4v)(\?
  */
 export function fuenteDe(url) {
   const u = String(url || "").trim(), yt = idYoutube(u); let m;
-  if (yt) return { tipo: "youtube", nombre: "YouTube", id: yt };
+  if (yt) return { tipo: "youtube", nombre: "YouTube", id: yt, corto: /\/shorts\//i.test(u) };
   if ((m = /^(?:https?:\/\/)?(?:www\.|player\.)?vimeo\.com\/(?:[\w-]+\/){0,3}?(\d{6,12})(?:\/([0-9a-f]{6,}))?(?=[/?#]|$)/i.exec(u))) {
     const k = m[2] || (/[?&]h=([0-9a-f]{6,})/i.exec(u) || [])[1]; // clave de los videos «No listados»
     return { tipo: "vimeo", nombre: "Vimeo", src: "https://player.vimeo.com/video/" + m[1] + "?" + (k ? "h=" + k + "&" : "") };
@@ -67,9 +71,9 @@ export function tieneContenido(c, local = "") {
 export function contenidoPublico(c) {
   const t = (v, n) => String(v ?? "").slice(0, n), tipo = Object.hasOwn(TIPOS_CONTENIDO, c && c.tipo) ? c.tipo : "frase", d = (c && c[tipo]) || {};
   if (tipo === "frase") return { tipo, frase: { texto: t(d.texto, 280), movimiento: Object.hasOwn(MOVIMIENTOS, d.movimiento) ? d.movimiento : "letras", fondo: Object.hasOwn(FONDOS, d.fondo) ? d.fondo : "oscuro" } };
-  if (tipo === "video") return { tipo, video: { url: t(d.url, 500) } };
+  if (tipo === "video") return { tipo, video: { url: t(d.url, 500), encaje: Object.hasOwn(ENCAJES, d.encaje) ? d.encaje : "llenar" } };
   const op = Array.from({ length: 4 }, (_, i) => t(Array.isArray(d.opciones) ? d.opciones[i] : "", 80));
-  return { tipo, pregunta: { texto: t(d.texto, 280), opciones: op, correcta: Number.isInteger(d.correcta) && d.correcta >= 0 && d.correcta < 4 && op[d.correcta].trim() ? d.correcta : -1, respuesta: t(d.respuesta, 280) } };
+  return { tipo, pregunta: { texto: t(d.texto, 280), modo: Object.hasOwn(MODOS, d.modo) ? d.modo : "opciones", opciones: op, correcta: Number.isInteger(d.correcta) && d.correcta >= 0 && d.correcta < 4 && op[d.correcta].trim() ? d.correcta : -1, respuesta: t(d.respuesta, 280) } };
 }
 
 const CSS = `
@@ -89,7 +93,7 @@ const CSS = `
 .av-on .av-ops button{animation:av-letra .4s both;} .av button:focus-visible{outline:4px solid #ffc04d;}
 .av button.si{background:#1f7a45;color:#fff;} .av button.no{background:#a83226;color:#fff;}
 .av-resp{margin-top:.7em;font-size:.8em;font-weight:700;line-height:1.3;}
-.av-video{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;} .av-video iframe,.av-video video{border:0;background:#000;display:block;}
+.av-video{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;} .av-video iframe,.av-video video{flex:none;border:0;background:#000;display:block;}
 @media (prefers-reduced-motion:reduce){.av *{animation-duration:.01s !important;animation-iteration-count:1 !important;animation-delay:0s !important;}}
 `;
 function estilos() {
@@ -107,16 +111,18 @@ function ajustar(caja, el, max, min = 12) {
 
 /**
  * Crea el contenido de una imagen de proporción ar (ancho / alto). Devuelve
- * { el, w, h, entrar, salir, sonido, enSilencio, tocable, destruir }; `el` mide w × h y
+ * { el, w, h, entrar, salir, sonido, enSilencio, tocable, enviada, destruir }; `el` mide w × h y
  * quien llama lo ubica con transform. opciones: previa (editor), local (URL blob),
- * silencio (iPhone exige empezar sin sonido).
+ * silencio (iPhone exige empezar sin sonido), alResponder(i) (la primera opción que se
+ * toca; los intentos siguientes no avisan), alEscribir() (tocó «Responder» en una
+ * pregunta de respuesta escrita; al enviarla, quien llama usa `enviada`).
  */
-export function crearContenido(c, ar, { previa = false, local = "", silencio = false } = {}) {
+export function crearContenido(c, ar, { previa = false, local = "", silencio = false, alResponder = null, alEscribir = null } = {}) {
   estilos();
   const L = 720, w = Math.round(ar >= 1 ? L : L * ar), h = Math.round(ar >= 1 ? L / ar : L), el = nodo("div", "av");
   el.style.width = w + "px"; el.style.height = h + "px";
   const fuente = c.tipo === "video" && !local ? fuenteDe(c.video.url) : null, tocable = !!fuente && !!fuente.tocable;
-  let medio = null, callado = silencio || previa, acomodar = () => {}, alEntrar = () => {};
+  let medio = null, callado = silencio || previa, acomodar = () => {}, alEntrar = () => {}, enviada = () => {};
   const orden = (o) => { if (medio && medio.tagName === "IFRAME" && medio.contentWindow && ORDENES[fuente.tipo]) ORDENES[fuente.tipo](o).forEach(m => medio.contentWindow.postMessage(m, "*")); };
 
   if (c.tipo === "frase") {
@@ -136,12 +142,16 @@ export function crearContenido(c, ar, { previa = false, local = "", silencio = f
     const p = c.pregunta, caja = nodo("div", "av-caja av-oscuro"), t = nodo("div", "", null), ops = p.opciones.map((o, i) => [o.trim(), i]).filter(([o]) => o);
     t.style.width = "100%"; t.append(nodo("div", "av-preg", p.texto));
     const resp = nodo("div", "av-resp"); resp.setAttribute("role", "status");
-    const letra = () => ajustar(caja, t, Math.min(w, h) * 0.1);
-    if (ops.length) {
+    const letra = () => ajustar(caja, t, Math.min(w, h) * 0.1); let respondida = false;
+    if (p.modo === "abierta") {
+      const g = nodo("div", "av-ops"), b = nodo("button", "", "Responder"); b.type = "button"; b.onclick = () => { if (alEscribir) alEscribir(); };
+      g.append(b); t.append(g); enviada = () => { g.remove(); resp.textContent = "Respuesta enviada"; letra(); };
+    } else if (ops.length) {
       const g = nodo("div", "av-ops" + (ar >= 1 && ops.length > 2 ? " dos" : ""));
       ops.forEach(([o, i], k) => {
         const b = nodo("button", "", o); b.type = "button"; b.style.animationDelay = 0.3 + k * 0.12 + "s";
         b.onclick = () => {
+          if (!respondida) { respondida = true; if (alResponder) alResponder(i); }
           if (p.correcta < 0) { for (const x of g.children) x.className = ""; b.className = "si"; } else b.className = i === p.correcta ? "si" : "no";
           if (p.correcta < 0 || i === p.correcta) { resp.textContent = p.respuesta || (p.correcta < 0 ? "" : "¡Correcto!"); letra(); }
           else { resp.textContent = "Inténtalo otra vez"; letra(); }
@@ -158,15 +168,17 @@ export function crearContenido(c, ar, { previa = false, local = "", silencio = f
     const caja = nodo("div", "av-video"); el.append(caja);
     alEntrar = () => {
       if (medio) { if (medio.tagName === "VIDEO") medio.play().catch(() => {}); else orden("seguir"); return; }
-      const tipo = fuente ? fuente.tipo : "", ancho = Math.min(w, (h * 16) / 9), solo = previa ? 0 : 1, mudo = callado ? 1 : 0;
+      const tipo = fuente ? fuente.tipo : "", llenar = h > w && c.video.encaje !== "completo", solo = previa ? 0 : 1, mudo = callado ? 1 : 0;
+      // En una imagen vertical el video ocupa todo el alto y se recortan sus lados; un Short ya es vertical y cabe entero.
+      const [ancho, alto] = !llenar ? [Math.min(w, (h * 16) / 9), Math.min(h, (w * 9) / 16)] : fuente && fuente.corto ? [w, h] : [(h * 16) / 9, h];
       if (tipo === "spotify") { medio = marco(fuente.src, Math.min(w, 560), h >= 352 ? 352 : 152, "Spotify"); medio.style.background = "transparent"; medio.style.borderRadius = "12px"; }
       else if (tocable) medio = marco(fuente.src, w, h, fuente.nombre);
-      // YouTube y Vimeo son horizontales: ocupan todo el ancho posible de la imagen.
-      else if (tipo === "youtube") medio = marco("https://www.youtube-nocookie.com/embed/" + fuente.id + "?playsinline=1&rel=0&enablejsapi=1&loop=1&playlist=" + fuente.id + "&autoplay=" + solo + "&mute=" + mudo, ancho, (ancho * 9) / 16, "Video");
-      else if (tipo === "vimeo") medio = marco(fuente.src + "playsinline=1&loop=1&dnt=1&title=0&byline=0&portrait=0&autoplay=" + solo + "&muted=" + mudo, ancho, (ancho * 9) / 16, "Video");
+      // YouTube y Vimeo son horizontales: en una imagen horizontal ocupan todo el ancho posible.
+      else if (tipo === "youtube") medio = marco("https://www.youtube-nocookie.com/embed/" + fuente.id + "?playsinline=1&rel=0&enablejsapi=1&loop=1&playlist=" + fuente.id + "&autoplay=" + solo + "&mute=" + mudo, ancho, alto, "Video");
+      else if (tipo === "vimeo") medio = marco(fuente.src + "playsinline=1&loop=1&dnt=1&title=0&byline=0&portrait=0&autoplay=" + solo + "&muted=" + mudo, ancho, alto, "Video");
       else if (local || fuente) {
         medio = nodo("video"); medio.src = local || fuente.src; medio.loop = true; medio.playsInline = true; medio.controls = previa; medio.muted = callado;
-        medio.style.cssText = "width:100%;height:100%;object-fit:contain;background:transparent;";
+        medio.style.cssText = "width:100%;height:100%;background:transparent;object-fit:" + (llenar ? "cover" : "contain");
       }
       if (!medio) return;
       caja.append(medio);
@@ -175,6 +187,8 @@ export function crearContenido(c, ar, { previa = false, local = "", silencio = f
   }
   return {
     el, w, h, acomodar,
+    /** La respuesta escrita ya se envió: cambia el botón por el aviso. */
+    enviada: () => enviada(),
     /** Muestra el contenido desde el comienzo de su movimiento. */
     entrar() { acomodar(); el.classList.remove("av-on"); void el.offsetWidth; el.classList.add("av-on"); alEntrar(); },
     tocable,

@@ -2,12 +2,13 @@
 //
 //   #/actividades               → herramientas de la mesa
 //   #/actividades/codificador   → «Codificador de Símbolos»
+//   #/actividades/codificador?a=<id>  → abrir un mensaje o una actividad grupal guardados
 // Para agregar otra: su carpeta en app/actividades/ y una entrada en HERRAMIENTAS.
 
 import { html, useState, useEffect } from "../lib.js";
 import { css } from "../ui.js";
 import { svgLinea } from "../iconos.js";
-import Codificador from "../actividades/codificador/editor.js?v=20261226b";
+import Codificador from "../actividades/codificador/editor.js?v=20261227i";
 import { Simbolo } from "../actividades/codificador/cifrado.js?v=20261226b";
 
 const MESA = "actividades";

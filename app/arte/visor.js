@@ -2,7 +2,7 @@
 // Lo usan ver.html (enlace público) y el botón «Probar con la cámara» del editor.
 
 import { cargarMotor, unirHuellas } from "./motor.js?v=20261223j";
-import { crearContenido } from "./contenido.js?v=20261223j";
+import { crearContenido } from "./contenido.js?v=20261227b";
 
 const CSS = `
 .vz{position:fixed;inset:0;z-index:2000;background:#120b07;overflow:hidden;font-family:'Manrope',Arial,sans-serif;color:#fffaf2;touch-action:manipulation;}
@@ -17,6 +17,11 @@ const CSS = `
 .vz-txt{flex:1 1 100%;text-align:center;font-size:15px;font-weight:700;line-height:1.4;text-shadow:0 1px 4px #000;}
 .vz-btn{font:inherit;font-size:15px;font-weight:800;min-height:46px;padding:10px 18px;border:none;border-radius:12px;background:#fffaf2;color:#2a1d14;cursor:pointer;} .vz-btn[hidden]{display:none;}
 .vz-btn:focus-visible{outline:3px solid #ffb347;outline-offset:2px;}
+.vz-hoja{position:absolute;inset:0;z-index:4;overflow:auto;background:rgba(18,11,7,.9);padding:calc(16px + env(safe-area-inset-top,0px)) 16px 24px;}
+.vz-hoja form{max-width:460px;margin:0 auto;background:#fffaf2;color:#2a1d14;border-radius:16px;padding:20px;box-sizing:border-box;}
+.vz-hoja h2{font-size:19px;line-height:1.3;margin:0 0 12px;overflow-wrap:anywhere;} .vz-hoja p{color:#5b4534;font-size:14.5px;line-height:1.5;margin:12px 0 0;overflow-wrap:anywhere;white-space:pre-line;} .vz-hoja .mal{color:#a83226;font-weight:700;}
+.vz-hoja label{display:block;font-size:14.5px;font-weight:700;margin-top:12px;} .vz-hoja input,.vz-hoja textarea{display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:11px 12px;border:1.5px solid #bfa48c;border-radius:10px;background:#fff;color:#2a1d14;font:inherit;font-size:17px;font-weight:500;resize:vertical;} .vz-hoja :is(input,textarea):focus-visible{outline:3px solid #ffb347;outline-offset:1px;}
+.vz-fila{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;} .vz-hoja .vz-btn{background:#efe0cf;} .vz-hoja .vz-prim{background:#a84a10;color:#fff;} .vz-btn:disabled{opacity:.6;}
 .vz-x{position:absolute;right:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:3;}
 `;
 
@@ -49,9 +54,12 @@ export function mensajeCamara(err) {
 /**
  * Abre la cámara a pantalla completa. Hay que llamarla desde un toque del usuario
  * (permiso de cámara y sonido). piezas: [{ ar, contenido, local }], huellas: [base64].
+ * alResponder(pieza, opcion): primera respuesta a cada pregunta desde que se abrió.
+ * alEnviar(pieza, { nombre, texto, clave }): envía una respuesta escrita y promete true si
+ * se guardó; sin él es una prueba y no se envía nada. `clave` no cambia al reintentar.
  * Lanza el error de la cámara si no se puede (ver mensajeCamara). Devuelve { cerrar }.
  */
-export async function abrirVisor({ piezas, huellas, alCerrar, padre = document.body }) {
+export async function abrirVisor({ piezas, huellas, alCerrar, alResponder, alEnviar, padre = document.body }) {
   if (!document.getElementById("arte-visor")) { const s = document.createElement("style"); s.id = "arte-visor"; s.textContent = CSS; document.head.appendChild(s); }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error("Sin cámara"), { name: "SinCamara" });
   const crear = (tag, clase, texto = "") => { const n = document.createElement(tag); n.className = clase; n.textContent = texto; return n; };
@@ -96,7 +104,7 @@ export async function abrirVisor({ piezas, huellas, alCerrar, padre = document.b
     if (actual === i) return;
     ocultar(); actual = i; pos = null;
     const p = piezas[i]; let v = vistas[i];
-    if (!v) { v = vistas[i] = crearContenido(p.contenido, p.ar, { local: p.local, silencio: iphone }); capa.append(v.el); }
+    if (!v) { v = vistas[i] = crearContenido(p.contenido, p.ar, { local: p.local, silencio: iphone, alResponder: alResponder && ((o) => alResponder(i, o)), alEscribir: () => escribir(i) }); capa.append(v.el); }
     v.el.style.display = ""; v.entrar();
     raiz.classList.add("viendo"); txt.textContent = ""; bFija.hidden = false;
     // Su reproductor hay que tocarlo: pasa solo a la pantalla para no tener que sostener el celular.
@@ -113,6 +121,27 @@ export async function abrirVisor({ piezas, huellas, alCerrar, padre = document.b
     if (fija) { clearTimeout(perdida); perdida = 0; meta = centrado(); } else { soltada = actual; ocultar(); }
   };
   bSon.onclick = () => { if (actual >= 0) vistas[actual].sonido(); bSon.hidden = true; };
+
+  /* --- respuesta escrita: en una hoja quieta, no sobre la imagen que se mueve --- */
+  let nombre = ""; // se propone de nuevo en la siguiente pregunta
+  function escribir(i) {
+    if (raiz.querySelector(".vz-hoja")) return;
+    const p = piezas[i].contenido.pregunta, hoja = crear("div", "vz-hoja"), form = crear("form", ""), titulo = crear("h2", "", p.texto), clave = {};
+    const campo = (tag, rotulo, max) => { const l = crear("label", "", rotulo), c = crear(tag, ""); c.maxLength = max; c.required = true; l.append(c); return [l, c]; };
+    const [lN, cN] = campo("input", "Tu nombre", 60), [lR, cR] = campo("textarea", "Tu respuesta", 500), nota = crear("p", "", alEnviar ? "Tu nombre y tu respuesta le llegan a quien te compartió el enlace." : "Es una prueba: no se guarda nada."), aviso = crear("p", "mal"), fila = crear("div", "vz-fila"), bEnviar = crear("button", "vz-btn vz-prim", "Enviar"), bNo = crear("button", "vz-btn", "Cancelar");
+    cN.value = nombre; cN.autocomplete = "name"; cR.rows = 5; bNo.type = "button"; aviso.setAttribute("role", "alert"); hoja.setAttribute("role", "dialog"); hoja.setAttribute("aria-label", p.texto);
+    bNo.onclick = () => hoja.remove(); fila.append(bEnviar, bNo); form.append(titulo, lN, lR, nota, aviso, fila); hoja.append(form); raiz.append(hoja); (nombre ? cR : cN).focus();
+    form.onsubmit = async (ev) => {
+      ev.preventDefault(); if (bEnviar.disabled) return; const n = cN.value.trim(), texto = cR.value.trim(); aviso.textContent = "";
+      if (!n || !texto) { aviso.textContent = "Escribe tu nombre y tu respuesta."; (n ? cR : cN).focus(); return; }
+      nombre = n; bEnviar.disabled = bNo.disabled = cN.disabled = cR.disabled = true; bEnviar.textContent = "Enviando…";
+      const bien = !alEnviar || await alEnviar(i, { nombre: n, texto, clave }); if (!vivo) return;
+      if (!bien) { bEnviar.disabled = bNo.disabled = cN.disabled = cR.disabled = false; bEnviar.textContent = "Enviar"; aviso.textContent = "No se pudo enviar. Revisa tu conexión y vuelve a intentarlo."; return; }
+      if (vistas[i]) vistas[i].enviada();
+      const fin = crear("button", "vz-btn vz-prim", "Volver a la cámara"), pie2 = crear("div", "vz-fila"), t = crear("h2", "", alEnviar ? "Respuesta enviada" : "Así termina la prueba"); t.setAttribute("role", "status");
+      fin.type = "button"; fin.onclick = () => hoja.remove(); pie2.append(fin); form.replaceChildren(t, crear("p", "", p.respuesta), pie2); fin.focus();
+    };
+  }
 
   /* --- entre dos lecturas de la cámara el contenido se desliza, sin temblar --- */
   function dibujar() {

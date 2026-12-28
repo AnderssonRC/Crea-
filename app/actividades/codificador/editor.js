@@ -2,13 +2,13 @@
 // símbolos. Traído del repositorio Codificaci-n-Did-ctico (copia en referencia/);
 // conserva su aspecto y su modo día / noche. Los estilos viven bajo .cod.
 
-import { html, useState } from "../../lib.js";
+import { html, useState, useEffect } from "../../lib.js";
 import { css } from "../../ui.js";
 import { svgLinea } from "../../iconos.js";
 import { ALFABETO } from "./simbolos.js";
-import { Simbolo, Cifrado } from "./cifrado.js?v=20261226b";
-import Grupal from "./grupal.js?v=20261226b";
-import { separar, usadas, crearJPG } from "./imagen.js?v=20261226b";
+import { Simbolo } from "./cifrado.js?v=20261226b";
+import Mensaje from "./mensaje.js?v=20261227i";
+import Grupal from "./grupal.js?v=20261227i";
 
 const FUENTES = "https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=Crimson+Text:ital,wght@0,400;1,400&display=swap";
 if (!document.getElementById("cod-fuentes")) {
@@ -88,33 +88,22 @@ css("v-codificador", `
 const SOL = html`<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.2 5.2L7 7M17 17l1.8 1.8M18.8 5.2L17 7M7 17l-1.8 1.8"/>`;
 const LUNA = html`<path d="M20,14.5 A8,8 0 1,1 9.5,4 A6.2,6.2 0 0,0 20,14.5 Z"/>`;
 
-function descargar(blob, nombre) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = nombre;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-}
+/** Actividad guardada que pide el enlace: #/actividades/codificador?a=<id> */
+const pedida = () => new URLSearchParams(location.hash.split("?")[1] || "").get("a") || "";
 
 export default function Codificador({ sesion, onSalir }) {
-  const [modo, setModo] = useState("uno"); // "uno" | "grupos"
-  const [usoGrupos, setUsoGrupos] = useState(() => new Set());
-  const [texto, setTexto] = useState("");
+  const [abrir, setAbrir] = useState(pedida);
+  // Con un enlace, el modo se corrige solo al leer lo guardado (onOtroModo).
+  const [modo, setModo] = useState(abrir ? "grupos" : "uno"); // "uno" | "grupos"
+  useEffect(() => {
+    const f = () => { const a = pedida(); if (a) setAbrir(a); };
+    window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f);
+  }, []);
+  const [enUso, setEnUso] = useState(() => new Set());
   const [letras, setLetras] = useState(false);
-  const [exportando, setExportando] = useState(false);
   const [aviso, setAviso] = useState({ texto: "", ver: false });
   const [tema, setTema] = useState("noche");
 
-  const partes = separar(texto), enUso = modo === "grupos" ? usoGrupos : usadas(partes), hay = texto.trim().length > 0;
-  const nPalabras = hay ? texto.trim().split(/\s+/).length : 0, nLetras = texto.length;
-
-  async function exportar() {
-    setExportando(true);
-    let msg = "Imagen guardada";
-    try { descargar(await crearJPG(partes), "mensaje-cifrado.jpg"); }
-    catch (err) { console.error(err); msg = "No se pudo crear la imagen"; }
-    setExportando(false);
-    avisar(msg);
-  }
   function avisar(msg) {
     setAviso({ texto: msg, ver: true });
     setTimeout(() => setAviso((a) => ({ ...a, ver: false })), 2600);
@@ -140,22 +129,8 @@ export default function Codificador({ sesion, onSalir }) {
       <button type="button" aria-pressed=${modo === "grupos"} onClick=${() => setModo("grupos")}>Crear Actividad Grupal</button>
     </div>
 
-    ${modo === "grupos" ? html`<${Grupal} uid=${sesion?.user?.uid} letras=${letras} onLetras=${() => setLetras(!letras)} onAviso=${avisar} onUso=${setUsoGrupos}/>` : html`<div class="grid">
-      <section class="panel">
-        <h2 class="panel-lbl">Texto original</h2>
-        <textarea value=${texto} onInput=${(e) => setTexto(e.target.value)} placeholder="Escribe aquí tu mensaje secreto…" aria-label="Texto original" spellcheck="false"></textarea>
-        <div class="actions">
-          <button type="button" class="btn" onClick=${() => setTexto("")}>Limpiar</button>
-          <span class="wordcount">${nPalabras} ${nPalabras === 1 ? "palabra" : "palabras"} · ${nLetras} ${nLetras === 1 ? "letra" : "letras"}</span>
-          <button type="button" class="btn" onClick=${() => setLetras(!letras)}>${letras ? "Ocultar letras" : "Mostrar letras"}</button>
-        </div>
-      </section>
-      <section class="panel">
-        <h2 class="panel-lbl">Mensaje cifrado</h2>
-        <${Cifrado} partes=${partes} letras=${letras} hay=${hay}/>
-        <div class="actions"><button type="button" class="btn accent" onClick=${exportar} disabled=${!hay || exportando}>${exportando ? "Generando…" : "↓ Exportar JPG"}</button></div>
-      </section>
-    </div>`}
+    <${modo === "grupos" ? Grupal : Mensaje} key=${modo} uid=${sesion?.user?.uid} letras=${letras} onLetras=${() => setLetras(!letras)} onAviso=${avisar} onUso=${setEnUso}
+      abrir=${abrir} onAbierto=${() => setAbrir("")} onOtroModo=${(id, m) => { setAbrir(id); setModo(m); }}/>
 
     <div class="sep"><span></span><em>∴ Alfabeto Cifrado ∴</em><span></span></div>
     <div class="abc"><div class="abc-grid">

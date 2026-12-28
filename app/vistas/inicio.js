@@ -1,176 +1,220 @@
 // inicio.js — tablero del docente en Crea+.
 //
-// Computador: barra lateral oscura (café) con la navegación + tablero a la derecha.
-// Celular: barra superior con el menú del avatar (igual que Agenda Docente).
+// Franja izquierda: navegación. En computador se pliega a una columna de mesas pequeñas;
+//   en celular se abre encima de la página con el botón de la barra superior.
 // Tablero:
-//   arriba     → tarjeta con el nombre de quien ingresó (saludo, reloj, cifras)
-//   a la derecha → franja «Artefactos creados» (acceso rápido a lo guardado)
-//   abajo      → «Mesas de taller» (definidas en app/rutas.js)
-// En pantallas angostas la franja pasa debajo del saludo, con desplazamiento lateral.
-import { html, useState, useEffect } from "../lib.js";
+//   arriba       → saludo con el nombre, de lado a lado (mesón de trabajo y reloj)
+//   al centro    → «Mesas de taller» (definidas en app/rutas.js): puestos iguales, sin huecos.
+//                  Caben en una sola fila o, si no hay ancho, uno debajo de otro.
+//   a la derecha → «Artefactos creados», que también se pliega. En pantallas angostas va
+//                  entre el saludo y las mesas.
+// Lo que cada quien deja plegado se recuerda en este navegador (clave creamas_inicio).
+// Los dibujos están en taller.js.
+import { html, useState, useEffect, useRef } from "../lib.js";
 import { db, collection, query, orderBy, limit, onSnapshot } from "../firebase.js";
 import { cerrarSesion } from "../session.js";
-import { MESAS } from "../rutas.js?v=20261227e";
+import { MESAS } from "../rutas.js?v=20261227j";
 import { css, msDe, haceCuanto } from "../ui.js";
-import { svgLinea, icono, TRAZO, tipoDe, iconoMesa } from "../iconos.js?v=20261227b";
+import { svgLinea, tipoDe } from "../iconos.js?v=20261227h";
+import { EscenaMesa, EscenaSaludo, MesaMini } from "./taller.js?v=20261227j";
 
 /** Cuántos artefactos recientes se muestran en la franja. */
 const MAX_ARTEFACTOS = 40;
 
-const FONDO = "oklch(96.6% 0.012 72)", PAPEL = "oklch(99.5% 0.004 75)", BORDE = "oklch(90.5% 0.014 65)";
-const TINTA = "oklch(27% 0.035 45)", TINTA2 = "oklch(47% 0.025 52)", TINTA3 = "oklch(60% 0.02 58)";
-const CAFE = "oklch(46% 0.1 45)", CAFE_OSC = "oklch(21% 0.035 42)";
+const FONDO = "oklch(96.6% 0.012 72)", PAPEL = "oklch(99.5% 0.004 75)", BORDE = "oklch(89.5% 0.018 65)";
+const TINTA = "oklch(27% 0.035 45)", TINTA2 = "oklch(47% 0.025 52)";
+const CAFE_OSC = "oklch(21% 0.035 42)";
 const NARANJA = "oklch(62% 0.17 48)", AMARILLO = "oklch(84% 0.15 88)";
-const MORADO = "oklch(45% 0.15 300)";
 
 const svg = svgLinea;
 const ICONO = {
-  inicio: svg(html`<path d="M3.5 10.5L12 4l8.5 6.5"/><path d="M5.5 9v10.5h13V9"/><path d="M10 19.5v-5.5h4v5.5"/>`, 19),
-  admin: svg(html`<path d="M12 2.8l7 3.6v5.4c0 4.4-2.9 7.6-7 9.2-4.1-1.6-7-4.8-7-9.2V6.4l7-3.6z"/>`, 19),
-  salir: svg(html`<path d="M9 20.5H5.5a1.5 1.5 0 01-1.5-1.5V5a1.5 1.5 0 011.5-1.5H9"/><path d="M15.5 16.5L20 12l-4.5-4.5M20 12H9"/>`, 19),
+  inicio: svg(html`<path d="M3.5 10.5L12 4l8.5 6.5"/><path d="M5.500 9v10.500h13V9"/><path d="M10 19.500v-5.500h4v5.500"/>`, 20),
+  admin: svg(html`<path d="M12 2.800l7 3.600v5.400c0 4.400-2.900 7.600-7 9.200-4.100-1.600-7-4.800-7-9.200V6.400l7-3.600z"/>`, 20),
+  salir: svg(html`<path d="M9 20.500H5.500a1.500 1.500 0 01-1.500-1.500V5a1.500 1.500 0 011.500-1.500H9"/><path d="M15.500 16.500L20 12l-4.500-4.500M20 12H9"/>`, 19),
   flecha: svg(html`<path d="M5 12h14M13 6l6 6-6 6"/>`, 15),
-  sol: svg(html`<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/>`, 18),
-  atardecer: svg(html`<path d="M7.5 16a4.5 4.5 0 019 0"/><path d="M12 5v3M4.2 9.2l1.6 1.6M18.2 10.8l1.6-1.6M2.5 16h2M19.5 16h2M3 19.5h18"/>`, 18),
-  luna: svg(html`<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/>`, 18),
-  candado: svg(html`<rect x="5" y="10.5" width="14" height="10" rx="2.2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 017 0v3"/>`, 13)
+  menu: svg(html`<path d="M4 7h16M4 12h16M4 17h16"/>`, 22),
+  izquierda: svg(html`<path d="M14.500 6l-6 6 6 6"/>`, 18),
+  buscar: svg(html`<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>`, 15)
 };
 
 css("v-inicio", `
   .in-raiz{min-height:var(--alto-vista,100vh);background:${FONDO};display:flex;}
-  /* ----- barra lateral (computador) ----- */
-  .in-lado{display:none;}
-  @media (min-width:960px){
-    .in-lado{display:flex;flex-direction:column;flex:none;width:248px;position:sticky;top:0;height:var(--alto-vista,100vh);box-sizing:border-box;
-      background:linear-gradient(180deg, ${CAFE_OSC}, oklch(18% 0.03 40));color:oklch(86% 0.02 65);padding:20px 14px 16px;overflow-y:auto;}
-    .in-top{display:none !important;}
-  }
-  .in-nav{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:10px;color:oklch(82% 0.025 65);font-size:14px;font-weight:600;
-    border:none;background:transparent;cursor:pointer;font-family:inherit;width:100%;text-align:left;box-sizing:border-box;transition:background .15s,color .15s;}
+  .in-raiz a:focus-visible,.in-raiz button:focus-visible{outline:3px solid ${NARANJA};outline-offset:2px;}
+  .in-boton{display:flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;padding:0;border-radius:10px;border:1px solid transparent;
+    background:transparent;color:inherit;cursor:pointer;transition:background .15s,border-color .15s;}
+  .in-boton svg{transition:transform .25s;}
+
+  /* ----- franja izquierda ----- */
+  .in-lado{display:flex;flex-direction:column;flex:none;box-sizing:border-box;width:256px;height:var(--alto-vista,100vh);padding:18px 14px 16px;overflow-x:hidden;overflow-y:auto;
+    background:linear-gradient(180deg, ${CAFE_OSC}, oklch(18% 0.03 40));color:oklch(86% 0.02 65);scrollbar-width:none;}
+  .in-lado::-webkit-scrollbar{display:none;}
+  .in-lado-cab{display:flex;align-items:center;gap:11px;padding:0 0 6px 6px;}
+  .in-lado .in-boton{color:oklch(84% 0.04 65);background:oklch(28% 0.042 44);}
+  .in-lado .in-boton:hover{background:oklch(35% 0.055 46);color:oklch(98% 0.01 70);}
+  .in-seccion{font-size:12px;font-weight:700;color:oklch(68% 0.035 60);padding:18px 10px 7px;white-space:nowrap;}
+  .in-nav{display:flex;align-items:center;gap:12px;height:48px;padding:0 10px;border-radius:12px;color:oklch(86% 0.025 65);font-size:14px;font-weight:600;
+    box-sizing:border-box;flex:none;white-space:nowrap;transition:background .15s,color .15s;}
+  .in-nav-ic{width:34px;height:34px;display:flex;align-items:center;justify-content:center;flex:none;}
   a.in-nav:hover{background:oklch(30% 0.045 45);color:oklch(97% 0.01 70);}
-  .in-nav.on{background:oklch(97% 0.012 70);color:${TINTA};}
-  .in-nav.apagado{cursor:default;opacity:.62;}
-  .in-nav .in-pronto{margin-left:auto;font-size:9.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:999px;
-    background:oklch(30% 0.04 45);color:oklch(78% 0.1 70);white-space:nowrap;}
-  .in-seccion{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:oklch(62% 0.035 60);padding:18px 12px 7px;}
-  /* ----- barra superior (celular) ----- */
-  .in-top{display:flex;align-items:center;gap:14px;padding:12px clamp(16px,4vw,28px);background:${CAFE_OSC};position:sticky;top:0;z-index:40;}
-  .avatarwrap{position:relative;}
-  .avatarbtn{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;border:none;background:none;padding:0;font:inherit;}
-  .avatarmenu{position:absolute;right:0;top:52px;min-width:220px;background:${PAPEL};border:1px solid oklch(86% 0.02 60);border-radius:14px;padding:7px;
-    box-shadow:0 16px 40px oklch(30% 0.04 50 / 0.22);z-index:60;transition:opacity .15s, transform .15s, visibility .15s;}
-  .avatarmenu a, .avatarmenu button{width:100%;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;
-    font-size:14px;font-weight:600;color:oklch(35% 0.03 50);background:transparent;border:none;cursor:pointer;font-family:inherit;text-align:left;box-sizing:border-box;}
-  .avatarmenu a:hover, .avatarmenu button:hover{background:oklch(94% 0.02 65);}
-  .avatarmenu .sep{height:1px;background:oklch(90% 0.015 60);margin:5px 4px;}
+  .in-nav.on,a.in-nav.on:hover{background:oklch(97% 0.012 70);color:${TINTA};}
+  .in-nav.apagado{opacity:.6;}
+  .in-nav small{margin-left:auto;font-size:11px;font-weight:700;color:oklch(78% 0.1 70);}
+  .in-cuenta{display:flex;align-items:center;gap:10px;padding:10px;border-radius:14px;background:oklch(27% 0.04 44);flex:none;}
+  .in-inicial{width:36px;height:36px;border-radius:50%;background:${AMARILLO};display:flex;align-items:center;justify-content:center;color:oklch(22% 0.04 45);font-weight:800;font-size:15px;flex:none;}
+  .in-top{display:flex;align-items:center;gap:12px;padding:10px 16px;background:${CAFE_OSC};color:oklch(97% 0.01 70);position:sticky;top:0;z-index:40;}
+  .in-velo{position:fixed;inset:0;z-index:54;background:oklch(16% 0.03 40 / 0.6);}
+  @media (min-width:960px){
+    .in-lado{position:sticky;top:0;transition:width .25s ease;}
+    .in-top,.in-velo{display:none;}
+    .in-lado.plegada{width:76px;}
+    .in-lado.plegada .in-lado-cab{flex-direction:column;padding:0 0 4px;}
+    .in-lado.plegada .in-texto,.in-lado.plegada .in-nav small{display:none;}
+    .in-lado.plegada .in-seccion{font-size:0;height:1px;padding:0;margin:12px 8px;background:oklch(36% 0.04 45);flex:none;}
+    .in-lado.plegada .in-nav{padding:0 7px;}
+    .in-lado.plegada .in-cuenta{flex-direction:column;padding:8px 6px;}
+    .in-lado.plegada .in-lado-cab .in-boton svg{transform:rotate(180deg);}
+  }
+  @media (max-width:959.9px){
+    .in-lado{position:fixed;left:0;top:0;z-index:55;width:min(290px,86vw);transform:translateX(-100%);visibility:hidden;transition:transform .25s ease,visibility .25s;}
+    .in-lado.abierta{transform:none;visibility:visible;box-shadow:12px 0 40px oklch(15% 0.03 40 / 0.45);}
+  }
+
+  /* ----- saludo, de lado a lado ----- */
+  .in-main{flex:1;min-width:0;display:flex;flex-direction:column;}
+  .in-hero{position:relative;overflow:hidden;container-type:inline-size;color:oklch(98% 0.01 70);
+    background:linear-gradient(100deg, oklch(26% 0.05 38), oklch(37% 0.09 40) 55%, oklch(33% 0.075 40));}
+  .in-hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:30px;background:linear-gradient(180deg, #dfb98a 0 13px, #b98452 13px 25px, #7d5030 25px);}
+  .in-hero-dentro{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,580px) minmax(0,1fr);align-items:center;gap:0 28px;min-height:320px;
+    background:radial-gradient(ellipse 44% 120% at var(--foco,50%) 34%, oklch(56% 0.14 52 / 0.85), transparent 100%);
+    padding:0 clamp(18px,3cqw,48px) 20px;box-sizing:border-box;}
+  .in-hero-texto{padding:26px 0 30px;min-width:0;}
+  .in-hero-saludo{font-size:16px;font-weight:600;color:oklch(89% 0.09 82);margin:0;}
+  .in-hero h1{font-family:'Fraunces',serif;font-size:clamp(32px,3.500cqw,54px);font-weight:600;margin:4px 0 12px;line-height:1.05;letter-spacing:-.015em;overflow-wrap:break-word;text-wrap:balance;}
+  .in-hero-lema{font-size:15px;line-height:1.55;color:oklch(92% 0.025 70);margin:0;max-width:46ch;text-wrap:pretty;}
+  .in-hero-cifras{font-size:14px;font-weight:700;color:oklch(89% 0.09 82);margin:14px 0 0;min-height:20px;}
+  .in-hero-escena{align-self:end;display:block;width:100%;height:auto;max-height:280px;overflow:visible;}
+  .in-reloj{text-align:right;padding-bottom:10px;}
+  .in-hora{font-family:'IBM Plex Mono',monospace;font-weight:500;font-size:clamp(28px,2.700cqw,42px);line-height:1;letter-spacing:-.03em;white-space:nowrap;}
+  .in-hora span{font-size:.45em;opacity:.75;margin-left:6px;}
+  .in-fecha{font-size:13.500px;font-weight:600;color:oklch(90% 0.04 75);margin-top:9px;}
+  @container (max-width:1180px){
+    .in-hero-dentro{grid-template-columns:minmax(0,1fr) minmax(0,46%);--foco:75%;min-height:290px;}
+    .in-hero-texto{padding-bottom:12px;}
+    .in-reloj{grid-column:1;grid-row:2;text-align:left;padding-bottom:28px;}
+    .in-hero-escena{grid-column:2;grid-row:1 / 3;}
+  }
+  @container (max-width:700px){
+    .in-hero-dentro{grid-template-columns:minmax(0,1fr);min-height:0;--foco:50%;}
+    .in-hero-escena{grid-column:1;grid-row:3;max-height:190px;overflow:hidden;}
+    .in-reloj{padding-bottom:18px;}
+  }
 
   /* ----- tablero ----- */
-  .in-main{flex:1;min-width:0;display:flex;flex-direction:column;}
-  .in-cuerpo{width:100%;max-width:1320px;margin:0 auto;padding:clamp(18px,3vw,32px) clamp(16px,3vw,36px) 44px;box-sizing:border-box;container-type:inline-size;}
-  .cr-tablero{display:grid;grid-template-columns:minmax(0,1fr) 330px;grid-template-areas:"hero arts" "mesas arts";gap:22px;align-items:start;}
-  .cr-hero{grid-area:hero;}
-  .cr-mesas{grid-area:mesas;min-width:0;}
-  .cr-arts{grid-area:arts;min-width:0;position:sticky;top:20px;max-height:calc(var(--alto-vista,100vh) - 40px);display:flex;flex-direction:column;min-height:0;}
-  @container (max-width:920px){
-    .cr-tablero{grid-template-columns:minmax(0,1fr);grid-template-areas:"hero" "arts" "mesas";}
-    .cr-arts{position:static;max-height:none;}
-    .cr-arts-lista{flex-direction:row !important;overflow-x:auto;overflow-y:hidden !important;padding-bottom:6px !important;scroll-snap-type:x proximity;}
-    .cr-art{flex:0 0 min(250px,78%) !important;min-width:0;scroll-snap-align:start;border:1px solid ${BORDE} !important;}
+  .in-cuerpo{padding:22px clamp(14px,2.200vw,36px) 32px;box-sizing:border-box;container-type:inline-size;}
+  .cr-tablero{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:20px;transition:grid-template-columns .25s ease;}
+  .cr-tablero.sin-arts{grid-template-columns:minmax(0,1fr) 64px;}
+  .in-tarjeta{background:${PAPEL};border:1px solid ${BORDE};border-radius:18px;overflow:hidden;box-sizing:border-box;}
+  .in-cab{display:flex;align-items:center;gap:10px;height:58px;padding:0 12px 0 20px;box-sizing:border-box;flex:none;}
+  .in-titulo-sec{font-size:17px;font-weight:800;color:${TINTA};margin:0;white-space:nowrap;}
+  .in-cab .in-boton{color:${TINTA2};border-color:${BORDE};}
+  .in-cab .in-boton:hover{background:oklch(95% 0.02 68);color:${TINTA};}
+
+  /* ----- mesas de taller: --n puestos iguales ----- */
+  .cr-mesas{min-width:0;container-type:inline-size;}
+  .cr-mesas-grid{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;gap:1px;background:${BORDE};border-top:1px solid ${BORDE};}
+  .mt-puesto{position:relative;display:grid;grid-template-columns:clamp(112px,28cqw,210px) minmax(0,1fr);background:${PAPEL};color:${TINTA};min-width:0;transition:background .2s;}
+  a.mt-puesto:focus-visible{outline-offset:-4px;}
+  .mt-escena{display:block;width:100%;height:100%;min-height:136px;}
+  .mt-objeto{transition:transform .3s cubic-bezier(.2,.8,.3,1);}
+  .mt-texto{display:flex;flex-direction:column;gap:6px;padding:16px 18px;min-width:0;}
+  .mt-texto h3{font-size:16.500px;font-weight:800;line-height:1.25;margin:0;text-wrap:balance;}
+  .mt-texto p{font-size:13.500px;line-height:1.5;color:${TINTA2};margin:0;text-wrap:pretty;}
+  .mt-pie{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin-top:auto;padding-top:10px;font-size:13px;font-weight:600;color:${TINTA2};}
+  .mt-abrir{display:inline-flex;align-items:center;gap:6px;font-weight:800;color:color-mix(in oklab, var(--mod) 82%, black);}
+  .mt-abrir svg{transition:transform .2s;}
+  a.mt-puesto:hover{background:color-mix(in oklab, var(--mod) 8%, ${PAPEL});}
+  a.mt-puesto:hover .mt-objeto{transform:translateY(-5px);}
+  a.mt-puesto:hover .mt-abrir svg{transform:translateX(4px);}
+  @container (min-width:880px){
+    .cr-mesas-grid.en-fila{grid-template-columns:repeat(var(--n),minmax(0,1fr));}
+    .en-fila .mt-puesto{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;}
+    .en-fila .mt-escena{height:auto;min-height:0;aspect-ratio:300/222;}
   }
 
-  /* ----- saludo (tarjeta con el nombre) ----- */
-  .in-hero{position:relative;overflow:hidden;border-radius:24px;min-height:clamp(250px,28vw,290px);display:flex;align-items:center;
-    background:linear-gradient(118deg, oklch(25% 0.05 38) 0%, oklch(38% 0.1 42) 42%, oklch(56% 0.16 52) 82%, oklch(68% 0.16 68) 100%);
-    box-shadow:0 18px 40px -18px oklch(30% 0.1 45 / 0.6);}
-  .in-hero-fondo{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
-  .in-hero-dentro{position:relative;width:100%;display:flex;align-items:center;justify-content:space-between;gap:22px 32px;flex-wrap:wrap;
-    padding:clamp(24px,4.2vw,44px) clamp(22px,4.2vw,46px);box-sizing:border-box;}
-  .in-hero-chip{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;background:oklch(98% 0.01 70 / 0.12);
-    border:1px solid oklch(98% 0.01 70 / 0.16);color:oklch(97% 0.01 70);font-size:12.5px;font-weight:700;max-width:100%;box-sizing:border-box;
-    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);}
-  .in-hero-reloj{flex:none;min-width:min(100%,240px);padding:18px 22px;border-radius:18px;background:oklch(18% 0.04 40 / 0.28);
-    border:1px solid oklch(98% 0.01 70 / 0.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-sizing:border-box;}
-  .in-reloj{text-align:right;}
-  .in-hora{font-size:clamp(32px,4.4vw,46px);}
-  @container (max-width:640px){
-    .in-hero{min-height:0;border-radius:20px;}
-    .in-hero-dentro{padding:22px 20px;gap:18px;}
-    .in-hero-fondo{opacity:.5;}
-    .in-hero-reloj{width:100%;min-width:0;padding:14px 16px;border-radius:14px;}
-    .in-reloj{text-align:left;}
-    .in-hora{font-size:clamp(26px,8.5vw,34px);}
-    .in-hero-chip{font-size:12px;padding:6px 11px;}
-  }
-
-  .in-tarjeta{background:${PAPEL};border:1px solid ${BORDE};border-radius:16px;box-shadow:0 1px 2px oklch(25% 0.02 50 / 0.04);}
-  .in-titulo-sec{font-size:15.5px;font-weight:800;color:${TINTA};margin:0;}
-
-  /* ----- Artefactos creados ----- */
-  .cr-arts-cab{padding:18px 18px 12px;border-bottom:1px solid oklch(93% 0.012 65);}
-  .cr-buscar{width:100%;box-sizing:border-box;display:block;padding:9px 12px 9px 34px;border-radius:10px;border:1.5px solid ${BORDE};background:${FONDO};
-    font-size:13.5px;color:${TINTA};outline:none;transition:border-color .15s;}
+  /* ----- artefactos creados ----- */
+  .cr-arts{position:relative;min-width:0;}
+  .cr-arts-caja{display:flex;flex-direction:column;}
+  .cr-cuantos{font-size:14px;font-weight:700;color:${TINTA2};margin-right:auto;}
+  .cr-buscador{position:relative;padding:0 14px 10px;flex:none;}
+  .cr-buscador svg{position:absolute;left:26px;top:11px;color:${TINTA2};pointer-events:none;}
+  .cr-buscar{width:100%;box-sizing:border-box;display:block;height:38px;padding:0 12px 0 36px;border-radius:10px;border:1px solid ${BORDE};background:${FONDO};font-size:13.500px;color:${TINTA};outline:none;}
   .cr-buscar:focus{border-color:${NARANJA};}
-  .cr-arts-lista{display:flex;flex-direction:column;gap:2px;padding:8px;overflow-y:auto;min-height:0;flex:1;}
-  .cr-art{display:flex;align-items:center;gap:11px;padding:10px;border-radius:12px;border:1px solid transparent;transition:background .15s,border-color .15s;}
-  .cr-art:hover{background:oklch(96.5% 0.015 70);border-color:oklch(91% 0.02 65);}
-  .cr-art-ic{width:40px;height:40px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none;}
-
-  /* ----- Mesas de taller ----- */
-  .cr-mesas-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;}
-  .in-mod{display:flex;flex-direction:column;color:inherit;overflow:hidden;position:relative;
-    border-color:color-mix(in oklab, var(--mod) 22%, ${BORDE});transition:transform .18s, box-shadow .18s, border-color .18s;}
-  a.in-mod:hover{transform:translateY(-3px);border-color:var(--mod);box-shadow:0 16px 32px -10px color-mix(in oklab, var(--mod) 45%, transparent);}
-  a.in-mod:hover .in-ir{gap:10px;background:var(--mod) !important;color:oklch(98% 0.01 70) !important;}
-  .in-mod-banda{position:relative;height:84px;display:flex;align-items:center;gap:12px;padding:0 18px;box-sizing:border-box;flex:none;}
-  .in-mod-icono{position:relative;width:50px;height:50px;border-radius:14px;display:flex;align-items:center;justify-content:center;
-    background:oklch(99% 0.005 75 / 0.2);border:1px solid oklch(99% 0.005 75 / 0.35);color:oklch(99% 0.005 75);box-shadow:0 6px 16px oklch(20% 0.03 40 / 0.18);}
-  .in-ir{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:800;transition:gap .18s, background .18s, color .18s;padding:7px 13px;border-radius:999px;}
+  .cr-arts-lista{display:flex;flex-direction:column;gap:2px;padding:8px;overflow-y:auto;min-height:0;flex:1;border-top:1px solid ${BORDE};}
+  .cr-art{display:flex;align-items:center;gap:12px;padding:8px;border-radius:12px;min-width:0;flex:none;box-sizing:border-box;transition:background .15s;}
+  a.cr-art:hover{background:oklch(95.500% 0.02 70);}
+  .cr-art-foto{width:54px;height:54px;border-radius:10px;flex:none;display:flex;align-items:center;justify-content:center;overflow:hidden;background:oklch(94% 0.03 70);}
+  .cr-art-foto img{width:100%;height:100%;object-fit:cover;display:block;}
+  .cr-art-datos{min-width:0;flex:1;font-size:12.500px;font-weight:600;color:${TINTA2};line-height:1.4;}
+  .cr-art-datos > *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .cr-art-datos b{display:block;font-size:14px;font-weight:700;color:${TINTA};}
+  .cr-aviso{font-size:13.500px;color:${TINTA2};line-height:1.55;margin:0;padding:18px 20px;border-top:1px solid ${BORDE};}
+  .cr-arts.plegada .cr-arts-resto{display:none;}
+  .cr-arts-resto{display:flex;flex-direction:column;min-height:0;flex:1;}
+  @container (min-width:900.1px){
+    /* La franja mide lo mismo que las mesas; si hay muchos artefactos, se desplaza por dentro. */
+    .cr-arts{min-height:360px;}
+    .cr-arts-caja{position:absolute;inset:0;}
+    .cr-arts .in-boton svg{transform:rotate(180deg);}
+    .cr-arts.plegada .in-boton svg{transform:none;}
+    .cr-arts.plegada .in-cab{flex-direction:column;height:auto;padding:11px 0;gap:14px;}
+    .cr-arts.plegada .in-boton{order:-2;}
+    .cr-arts.plegada .cr-cuantos{order:-1;margin:0;}
+    .cr-arts.plegada .in-titulo-sec{writing-mode:vertical-rl;font-size:15px;}
+  }
+  @container (max-width:900px){
+    .cr-tablero,.cr-tablero.sin-arts{grid-template-columns:minmax(0,1fr);}
+    .cr-arts{order:-1;}
+    .cr-arts .in-boton svg{transform:rotate(90deg);}
+    .cr-arts.plegada .in-boton svg{transform:rotate(-90deg);}
+    .cr-arts-lista{flex-direction:row;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;}
+    .cr-art{flex:0 0 min(260px,80%);scroll-snap-align:start;}
+  }
+  @media (prefers-reduced-motion:reduce){.in-raiz *{transition:none !important;}}
 `);
+
+/* ---------- lo que queda plegado ---------- */
+const CLAVE = "creamas_inicio";
+function usePreferencias() {
+  const [p, setP] = useState(() => {
+    const w = window.innerWidth; // en portátiles la franja de artefactos empieza plegada: así las mesas caben en una fila
+    let guardado = null;
+    try { guardado = JSON.parse(localStorage.getItem(CLAVE) || "null"); } catch {}
+    return { lado: w >= 1280, arts: w >= 1440 || w < 960, ...guardado };
+  });
+  const alternar = (k) => setP(v => {
+    const n = { ...v, [k]: !v[k] };
+    try { localStorage.setItem(CLAVE, JSON.stringify(n)); } catch {}
+    return n;
+  });
+  return [p, alternar];
+}
 
 /* ---------- reloj y saludo ---------- */
 function Reloj() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 1000); return () => clearInterval(t); }, []);
   const hora = now.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: true });
-  const seg = String(now.getSeconds()).padStart(2, "0");
   return html`
-    <div class="in-reloj" aria-label=${"Hora " + hora}>
-      <div class="in-hora" style="font-family:'IBM Plex Mono',monospace;font-weight:600;white-space:nowrap;color:oklch(98% 0.012 72);line-height:1;letter-spacing:-.01em;">
-        ${hora}<span style="font-size:.45em;opacity:.65;margin-left:6px;vertical-align:.9em;">${seg}</span>
-      </div>
-      <div style="font-size:12.5px;font-weight:600;color:oklch(90% 0.04 75);margin-top:8px;">${mayuscula(now.toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</div>
+    <div class="in-reloj">
+      <div class="in-hora">${hora}<span aria-hidden="true">${String(now.getSeconds()).padStart(2, "0")}</span></div>
+      <div class="in-fecha">${mayuscula(now.toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</div>
     </div>`;
 }
 
 /** Solo la primera letra en mayúscula («Martes, 15 de diciembre de 2026»). */
 const mayuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const saludoTexto = () => { const h = new Date().getHours(); return h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches"; };
-const iconoSaludo = () => { const h = new Date().getHours(); return h < 12 ? ICONO.sol : h < 19 ? ICONO.atardecer : ICONO.luna; };
-
-// Herramientas de taller de fondo: [trazo, x, y, tamaño, giro] en un lienzo de 1000 × 320
-// (más densas a la derecha, donde no hay texto).
-const DECORADO = [
-  ["tijeras", 905, 24, 60, -14], ["regla", 760, 200, 62, 10], ["pincel", 640, 26, 46, 16], ["llama", 965, 205, 48, -6],
-  ["papel", 560, 222, 42, -10], ["lapiz", 845, 122, 42, 14], ["pdf", 470, 22, 40, -6], ["carrete", 700, 118, 34, -12],
-  ["destello", 600, 150, 24, 0], ["destello", 935, 150, 16, 20], ["destello", 405, 250, 18, 10], ["imagen", 330, 10, 34, -10],
-  ["tijeras", 250, 262, 30, -30], ["manos", 520, 112, 28, 12]
-];
-function FondoTaller() {
-  return html`
-    <svg class="in-hero-fondo" aria-hidden="true" viewBox="0 0 1000 320" preserveAspectRatio="xMaxYMid slice">
-      <defs>
-        <pattern id="cr-puntos" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="oklch(95% 0.04 75)"/></pattern>
-        <radialGradient id="cr-luz" cx="84%" cy="16%" r="62%"><stop offset="0" stop-color="oklch(88% 0.15 88)" stop-opacity=".5"/><stop offset="1" stop-color="oklch(88% 0.15 88)" stop-opacity="0"/></radialGradient>
-      </defs>
-      <rect width="1000" height="320" fill="url(#cr-luz)"/>
-      <circle cx="990" cy="10" r="150" fill="none" stroke="oklch(94% 0.07 80)" stroke-width="1.5" opacity=".16"/>
-      <circle cx="990" cy="10" r="215" fill="none" stroke="oklch(94% 0.07 80)" stroke-width="1" opacity=".1"/>
-      <rect x="380" width="620" height="320" fill="url(#cr-puntos)" opacity=".1"/>
-      <path d="M380 300 C480 270 540 210 640 222 S800 150 870 168 S960 120 1000 108" fill="none" stroke="oklch(94% 0.07 80)" stroke-width="2" opacity=".25" stroke-dasharray="2 7" stroke-linecap="round"/>
-      <g fill="none" stroke="oklch(96% 0.05 78)" stroke-linecap="round" stroke-linejoin="round" opacity=".22">
-        ${DECORADO.map(([k, x, y, t, g], i) => html`<g key=${"s" + i} transform=${"translate(" + x + " " + y + ") rotate(" + g + " " + t / 2 + " " + t / 2 + ") scale(" + t / 24 + ")"}><path d=${TRAZO[k]} stroke-width=${(1.7 * 24 / t).toFixed(2)}/></g>`)}
-      </g>
-    </svg>`;
-}
+const cuantos = (n) => n + (n >= MAX_ARTEFACTOS ? "+" : "") + (n === 1 ? " artefacto" : " artefactos");
 
 /* ---------- Artefactos creados ---------- */
 
@@ -188,218 +232,180 @@ function useArtefactos(uid) {
 }
 
 const MESA_POR_ID = new Map(MESAS.map(m => [m.id, m]));
+const nombreMesa = (m) => m ? m.corto || m.titulo : "";
 
-function FranjaArtefactos({ lista, error }) {
+function Artefacto({ a }) {
+  const mesa = MESA_POR_ID.get(a.mesa);
+  const destino = mesa && mesa.cargar ? "#/" + mesa.id + (a.tipo ? "/" + a.tipo : "") + "?a=" + encodeURIComponent(a.id) : null;
+  const foto = typeof a.miniatura === "string" && a.miniatura.startsWith("data:image/") ? a.miniatura : "";
+  const cuerpo = html`
+    <span class="cr-art-foto">${foto ? html`<img src=${foto} alt=""/>` : html`<${MesaMini} id=${a.mesa} t=${40}/>`}</span>
+    <span class="cr-art-datos">
+      <b>${a.titulo || "Sin título"}</b>
+      <div>${tipoDe(a.tipo).nombre}</div>
+      <div>${haceCuanto(msDe(a.editado) || msDe(a.creado))}</div>
+    </span>`;
+  const ayuda = (a.titulo || "Sin título") + (mesa ? " · " + nombreMesa(mesa) : "");
+  return destino
+    ? html`<a class="cr-art" href=${destino} title=${ayuda}>${cuerpo}</a>`
+    : html`<div class="cr-art" title=${ayuda}>${cuerpo}</div>`;
+}
+
+function FranjaArtefactos({ lista, error, abierta, alternar }) {
   const [filtro, setFiltro] = useState("");
   const cargando = lista === null;
   const f = filtro.trim().toLowerCase();
   const vistos = cargando ? [] : lista.filter(a => !f || (a.titulo || "").toLowerCase().includes(f) || (MESA_POR_ID.get(a.mesa)?.titulo || "").toLowerCase().includes(f));
+  const accion = abierta ? "Plegar artefactos creados" : "Desplegar artefactos creados";
 
   return html`
-    <aside class="in-tarjeta cr-arts" aria-labelledby="cr-arts-titulo">
-      <div class="cr-arts-cab">
-        <div style="display:flex;align-items:center;gap:11px;">
-          <span style="width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;flex:none;background:oklch(94% 0.05 60);color:${CAFE};">${icono("caja", 20)}</span>
-          <div style="flex:1;min-width:0;">
-            <h2 id="cr-arts-titulo" class="in-titulo-sec">Artefactos creados</h2>
-            <div style="font-size:12px;color:${TINTA3};font-weight:600;margin-top:1px;">Acceso rápido a lo que has guardado</div>
-          </div>
-          ${!cargando && html`<span style="font-family:'IBM Plex Mono',monospace;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:999px;background:${lista.length ? "oklch(94% 0.05 60)" : "oklch(95% 0.012 70)"};color:${lista.length ? CAFE : TINTA3};">${lista.length}${lista.length >= MAX_ARTEFACTOS ? "+" : ""}</span>`}
+    <aside class=${"cr-arts" + (abierta ? "" : " plegada")} aria-labelledby="cr-arts-titulo">
+      <div class="in-tarjeta cr-arts-caja">
+        <div class="in-cab">
+          <h2 id="cr-arts-titulo" class="in-titulo-sec">Artefactos creados</h2>
+          <span class="cr-cuantos">${cargando || error ? "" : lista.length + (lista.length >= MAX_ARTEFACTOS ? "+" : "")}</span>
+          <button type="button" class="in-boton" onClick=${alternar} aria-expanded=${abierta ? "true" : "false"} aria-controls="cr-arts-resto" aria-label=${accion} title=${accion}>${ICONO.izquierda}</button>
         </div>
-        ${!cargando && lista.length > 5 && html`
-          <div style="position:relative;margin-top:12px;">
-            <span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:${TINTA3};display:flex;pointer-events:none;">${svg(html`<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>`, 15)}</span>
-            <input class="cr-buscar" type="search" placeholder="Buscar artefacto…" aria-label="Buscar artefacto" value=${filtro} onInput=${(e) => setFiltro(e.target.value)}/>
-          </div>`}
+        <div id="cr-arts-resto" class="cr-arts-resto">
+          ${cargando ? html`<p class="cr-aviso">Cargando…</p>`
+          : error ? html`<p class="cr-aviso" style="color:oklch(48% 0.16 25);">No se pudieron leer tus artefactos. Revisa tu conexión o que las reglas de Firestore estén publicadas.</p>`
+          : lista.length === 0 ? html`<p class="cr-aviso">Tu repisa está vacía. Lo que crees y guardes en las mesas de taller aparecerá aquí, a la mano.</p>`
+          : html`
+            ${lista.length > 5 && html`
+              <div class="cr-buscador">${ICONO.buscar}
+                <input class="cr-buscar" type="search" placeholder="Buscar artefacto" aria-label="Buscar artefacto" value=${filtro} onInput=${(e) => setFiltro(e.target.value)}/>
+              </div>`}
+            ${vistos.length === 0
+              ? html`<p class="cr-aviso">Ningún artefacto coincide con «${filtro}».</p>`
+              : html`<div class="cr-arts-lista">${vistos.map(a => html`<${Artefacto} key=${a.id} a=${a}/>`)}</div>`}`}
+        </div>
       </div>
-
-      ${cargando ? html`<div style="font-size:13px;color:${TINTA3};padding:22px 18px;">Cargando…</div>`
-      : error ? html`
-        <div style="padding:20px 18px;font-size:13px;color:oklch(48% 0.16 25);line-height:1.5;">
-          No se pudieron leer tus artefactos. Revisa tu conexión o que las reglas de Firestore estén publicadas.
-        </div>`
-      : lista.length === 0 ? html`
-        <div style="padding:26px 20px 28px;text-align:center;">
-          <div style="width:64px;height:64px;margin:0 auto 12px;border-radius:18px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg, oklch(95% 0.05 85), oklch(92% 0.06 60));color:${NARANJA};">${icono("tijeras", 30)}</div>
-          <div style="font-family:'Fraunces',serif;font-size:16px;font-weight:600;color:${TINTA};">Tu repisa está vacía</div>
-          <p style="font-size:13px;color:${TINTA2};line-height:1.5;margin:6px 0 0;">Lo que crees y guardes en las mesas de taller aparecerá aquí, a la mano.</p>
-        </div>`
-      : html`
-        <div class="cr-arts-lista" role="list">
-          ${vistos.length === 0 && html`<div style="font-size:13px;color:${TINTA3};padding:14px 10px;">Ningún artefacto coincide con «${filtro}».</div>`}
-          ${vistos.map(a => {
-            const t = tipoDe(a.tipo);
-            const mesa = MESA_POR_ID.get(a.mesa);
-            const ms = msDe(a.editado) || msDe(a.creado);
-            const destino = mesa && mesa.cargar ? "#/" + mesa.id + (a.tipo ? "/" + a.tipo : "") + "?a=" + encodeURIComponent(a.id) : null;
-            const cuerpo = html`
-              <span class="cr-art-ic" style="background:${t.tinte};color:${t.color};">${icono(t.icono, 20)}</span>
-              <div style="min-width:0;flex:1;">
-                <div style="font-size:14px;font-weight:700;color:${TINTA};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${a.titulo || "Sin título"}</div>
-                <div style="display:flex;align-items:center;gap:6px;font-size:12px;color:${TINTA3};font-weight:600;margin-top:2px;min-width:0;">
-                  <span style="color:${t.color};font-weight:800;flex:none;">${t.nombre}</span>
-                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${mesa ? "· " + mesa.titulo : ""}</span>
-                </div>
-              </div>
-              <span style="flex:none;font-size:11.5px;font-weight:700;color:${TINTA3};white-space:nowrap;">${haceCuanto(ms)}</span>`;
-            return destino
-              ? html`<a key=${a.id} role="listitem" class="cr-art" href=${destino} title=${a.titulo || ""}>${cuerpo}</a>`
-              : html`<div key=${a.id} role="listitem" class="cr-art" title=${a.titulo || ""}>${cuerpo}</div>`;
-          })}
-        </div>`}
     </aside>`;
 }
 
 /* ---------- Mesas de taller ---------- */
-function TarjetaMesa({ m, n }) {
-  const abierta = !!m.cargar;
+
+/** Mesas por fila para que todas queden iguales y sin huecos (0 = una debajo de otra). */
+const porFila = (n) => n <= 5 ? n : [5, 4, 3].find(c => n % c === 0) || 0;
+
+function Puesto({ m, n }) {
   const contenido = html`
-    <div class="in-mod-banda" style="background:${m.band};">
-      <svg aria-hidden="true" viewBox="0 0 200 90" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;">
-        <circle cx="178" cy="12" r="46" fill="none" stroke="oklch(98% 0.01 70)" stroke-width="1.5" opacity=".22"/>
-        <circle cx="178" cy="12" r="70" fill="none" stroke="oklch(98% 0.01 70)" stroke-width="1" opacity=".14"/>
-      </svg>
-      <span class="in-mod-icono">${iconoMesa(m.id, 26)}</span>
-      <span style="position:relative;margin-left:auto;align-self:flex-start;margin-top:14px;font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:oklch(98% 0.01 70);opacity:.92;">${m.tag}</span>
-    </div>
-    <div style="padding:14px 18px 0;display:flex;flex-direction:column;gap:6px;flex:1;">
-      <h3 style="font-size:16.5px;font-weight:800;color:${TINTA};margin:0;line-height:1.25;">${m.titulo}</h3>
-      <p style="font-size:13px;color:${TINTA2};margin:0;line-height:1.45;">${m.descripcion}</p>
-      <div style="font-size:12px;color:${m.color};font-weight:800;min-height:15px;margin-top:2px;">${n ? n + (n === 1 ? " artefacto" : " artefactos") : ""}</div>
-    </div>
-    <div style="padding:12px 18px 16px;">
-      ${abierta
-        ? html`<span class="in-ir" style="background:color-mix(in oklab, ${m.color} 12%, ${PAPEL});color:${m.color};">Abrir mesa ${ICONO.flecha}</span>`
-        : html`<span class="in-ir" style="background:oklch(95% 0.012 70);color:${TINTA3};">${ICONO.candado} En preparación</span>`}
+    <${EscenaMesa} id=${m.id}/>
+    <div class="mt-texto">
+      <h3>${m.titulo}</h3>
+      <p>${m.descripcion}</p>
+      <div class="mt-pie">
+        ${m.cargar ? html`<span class="mt-abrir">Abrir mesa ${ICONO.flecha}</span>` : html`<span>En preparación</span>`}
+        ${n > 0 && html`<span>${cuantos(n)}</span>`}
+      </div>
     </div>`;
-  const estilo = "--mod:" + m.color + ";background:linear-gradient(180deg, color-mix(in oklab, " + m.color + " 6%, " + PAPEL + "), " + PAPEL + " 55%);";
-  return abierta
-    ? html`<a class="in-tarjeta in-mod" href=${"#/" + m.id} style=${estilo}>${contenido}</a>`
-    : html`<div class="in-tarjeta in-mod" style=${estilo} aria-disabled="true">${contenido}</div>`;
+  return m.cargar
+    ? html`<a class="mt-puesto" href=${"#/" + m.id} style=${"--mod:" + m.color}>${contenido}</a>`
+    : html`<div class="mt-puesto" style=${"--mod:" + m.color}>${contenido}</div>`;
+}
+
+/* ---------- franja izquierda ---------- */
+function Lateral({ userName, isAdmin, desplegada, cajon, alternar, cerrarCajon }) {
+  const accion = cajon ? "Cerrar menú" : desplegada ? "Plegar menú" : "Desplegar menú";
+  return html`
+  <aside id="in-lado" class=${"in-lado" + (desplegada ? "" : " plegada") + (cajon ? " abierta" : "")} aria-label="Navegación">
+    <div class="in-lado-cab">
+      <img src="logo-192.png" alt="" style="width:38px;height:38px;border-radius:11px;object-fit:cover;flex:none;"/>
+      <div class="in-texto" style="line-height:1.15;min-width:0;flex:1;white-space:nowrap;">
+        <div style="font-family:'Fraunces',serif;font-size:19px;font-weight:700;color:oklch(97% 0.01 70);">Crea+</div>
+        <div style="font-size:12px;font-weight:700;color:${AMARILLO};">Res Cogitans</div>
+      </div>
+      <button type="button" id="in-lado-boton" class="in-boton" onClick=${cajon ? cerrarCajon : alternar} aria-expanded=${desplegada || cajon ? "true" : "false"} aria-controls="in-lado" aria-label=${accion} title=${accion}>${ICONO.izquierda}</button>
+    </div>
+    <div class="in-seccion">General</div>
+    <a class="in-nav on" href="#/" aria-current="page" aria-label="Inicio" title="Inicio" onClick=${cerrarCajon}><span class="in-nav-ic">${ICONO.inicio}</span><span class="in-texto">Inicio</span></a>
+    <div class="in-seccion">Mesas de taller</div>
+    ${MESAS.map(m => {
+      const dentro = html`<span class="in-nav-ic"><${MesaMini} id=${m.id}/></span><span class="in-texto">${nombreMesa(m)}</span>`;
+      return m.cargar
+        ? html`<a key=${m.id} class="in-nav" href=${"#/" + m.id} aria-label=${nombreMesa(m)} title=${nombreMesa(m)}>${dentro}</a>`
+        : html`<div key=${m.id} class="in-nav apagado" title=${nombreMesa(m) + " · En preparación"}>${dentro}<small>Pronto</small></div>`;
+    })}
+    ${isAdmin && html`
+      <div class="in-seccion">Configuración</div>
+      <a class="in-nav" href="#/admin" aria-label="Administrar usuarios" title="Administrar usuarios"><span class="in-nav-ic">${ICONO.admin}</span><span class="in-texto">Administrar usuarios</span></a>`}
+    <div style="flex:1;min-height:16px;"></div>
+    <div class="in-cuenta">
+      <div class="in-inicial" title=${userName}>${(userName.charAt(0) || "D").toUpperCase()}</div>
+      <div class="in-texto" style="min-width:0;flex:1;line-height:1.3;">
+        <div style="font-size:13.5px;font-weight:700;color:oklch(96% 0.01 70);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${userName}</div>
+        <div style="font-size:12px;color:oklch(74% 0.025 65);">${isAdmin ? "Administrador" : "Docente"}</div>
+      </div>
+      <button type="button" class="in-boton" onClick=${cerrarSesion} title="Cerrar sesión" aria-label="Cerrar sesión">${ICONO.salir}</button>
+    </div>
+  </aside>`;
 }
 
 /* ---------- tablero ---------- */
 export default function Inicio({ sesion }) {
   const perfil = sesion.perfil || {};
   const userName = perfil.nombre || (sesion.user && sesion.user.email) || "Docente";
-  const isAdmin = sesion.esAdmin;
-  const [menu, setMenu] = useState(false);
   const { lista, error } = useArtefactos(sesion.user && sesion.user.uid);
+  const [pref, alternar] = usePreferencias();
+  const [cajon, setCajon] = useState(false);
+  const abridor = useRef(null);
+  const cerrarCajon = () => { if (cajon) { setCajon(false); if (abridor.current) abridor.current.focus(); } };
 
-  // Cerrar el menú del avatar (celular) al hacer clic fuera o con Esc.
+  // Menú abierto en celular: el foco pasa a él; se cierra con Esc o si la ventana se ensancha.
   useEffect(() => {
-    if (!menu) return;
-    const f = (e) => { const w = document.getElementById("avatarwrap"); if (w && !w.contains(e.target)) setMenu(false); };
-    const k = (e) => { if (e.key === "Escape") setMenu(false); };
-    document.addEventListener("click", f);
+    if (!cajon) return;
+    const b = document.getElementById("in-lado-boton");
+    if (b) b.focus();
+    const k = (e) => { if (e.key === "Escape") cerrarCajon(); };
+    const ancho = matchMedia("(min-width:960px)"), alEnsanchar = () => setCajon(false);
     document.addEventListener("keydown", k);
-    return () => { document.removeEventListener("click", f); document.removeEventListener("keydown", k); };
-  }, [menu]);
+    ancho.addEventListener("change", alEnsanchar);
+    return () => { document.removeEventListener("keydown", k); ancho.removeEventListener("change", alEnsanchar); };
+  }, [cajon]);
 
   const arts = lista || [];
   const porMesa = new Map();
   arts.forEach(a => porMesa.set(a.mesa, (porMesa.get(a.mesa) || 0) + 1));
   const semana = arts.filter(a => Date.now() - (msDe(a.editado) || msDe(a.creado)) < 7 * 86400000).length;
-  const abiertas = MESAS.filter(m => m.cargar).length;
-  const inicial = (userName.charAt(0) || "D").toUpperCase();
-  const listo = lista !== null;
+  const cifras = arts.length === 0 ? "Aún no has guardado artefactos" : cuantos(arts.length) + (semana ? ", " + semana + " esta semana" : "");
+  const fila = porFila(MESAS.length);
 
   return html`
 <div class="in-raiz">
-
-  <aside class="in-lado" aria-label="Navegación">
-    <div style="display:flex;align-items:center;gap:11px;padding:2px 8px 6px;">
-      <img src="logo-192.png" alt="" style="width:40px;height:40px;border-radius:11px;object-fit:cover;flex:none;"/>
-      <div style="line-height:1.1;min-width:0;">
-        <div style="font-family:'Fraunces',serif;font-size:19px;font-weight:700;color:oklch(97% 0.01 70);">Crea+</div>
-        <div style="font-size:10.5px;font-weight:800;letter-spacing:.08em;color:${AMARILLO};">RES COGITANS</div>
-      </div>
-    </div>
-    <div class="in-seccion">General</div>
-    <a class="in-nav on" href="#/" aria-current="page">${ICONO.inicio} Inicio</a>
-    <div class="in-seccion">Mesas de taller</div>
-    ${MESAS.map(m => m.cargar
-      ? html`<a key=${m.id} class="in-nav" href=${"#/" + m.id}>
-          <span style="display:flex;width:28px;height:28px;border-radius:8px;align-items:center;justify-content:center;flex:none;background:${m.band};color:oklch(99% 0.005 75);">${iconoMesa(m.id, 16)}</span>
-          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.corto || m.titulo}</span></a>`
-      : html`<div key=${m.id} class="in-nav apagado" title="En preparación">
-          <span style="display:flex;width:28px;height:28px;border-radius:8px;align-items:center;justify-content:center;flex:none;background:${m.band};color:oklch(99% 0.005 75);">${iconoMesa(m.id, 16)}</span>
-          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${m.corto || m.titulo}</span>
-          <span class="in-pronto">Pronto</span></div>`)}
-    ${isAdmin && html`<div class="in-seccion">Configuración</div><a class="in-nav" href="#/admin">${ICONO.admin} Administrar usuarios</a>`}
-    <div style="flex:1;min-height:16px;"></div>
-    <div style="display:flex;align-items:center;gap:10px;padding:12px 10px;border-radius:12px;background:oklch(27% 0.04 44);">
-      <div style="width:36px;height:36px;border-radius:50%;background:linear-gradient(145deg, ${AMARILLO}, ${NARANJA});display:flex;align-items:center;justify-content:center;color:oklch(22% 0.04 45);font-weight:800;font-size:15px;flex:none;">${inicial}</div>
-      <div style="min-width:0;flex:1;line-height:1.25;">
-        <div style="font-size:13px;font-weight:700;color:oklch(96% 0.01 70);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${userName}</div>
-        <div style="font-size:11.5px;color:oklch(70% 0.025 65);">${isAdmin ? "Administrador" : "Docente"}</div>
-      </div>
-      <button onClick=${cerrarSesion} title="Cerrar sesión" aria-label="Cerrar sesión" style="width:34px;height:34px;border-radius:9px;border:none;background:transparent;color:oklch(78% 0.08 45);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none;">${ICONO.salir}</button>
-    </div>
-  </aside>
+  <${Lateral} userName=${userName} isAdmin=${sesion.esAdmin} desplegada=${pref.lado} cajon=${cajon} alternar=${() => alternar("lado")} cerrarCajon=${cerrarCajon}/>
+  ${cajon && html`<div class="in-velo" onClick=${cerrarCajon}></div>`}
 
   <div class="in-main">
     <header class="in-top">
-      <img src="logo-192.png" alt="" style="width:36px;height:36px;border-radius:10px;object-fit:cover;flex:none;"/>
-      <div style="line-height:1.05;min-width:0;flex:1;">
-        <div style="font-family:'Fraunces',serif;font-size:17.5px;font-weight:700;color:oklch(97% 0.01 70);white-space:nowrap;">Crea+</div>
-        <div style="font-size:10.5px;font-weight:800;letter-spacing:.06em;color:${AMARILLO};">RES COGITANS</div>
-      </div>
-      <div class="avatarwrap" id="avatarwrap">
-        <button class="avatarbtn" onClick=${() => setMenu(m => !m)} aria-expanded=${menu} aria-haspopup="menu" aria-label="Menú de la cuenta">
-          <div style="width:38px;height:38px;border-radius:50%;background:linear-gradient(145deg, ${AMARILLO}, ${NARANJA});display:flex;align-items:center;justify-content:center;color:oklch(22% 0.04 45);font-weight:800;font-size:15px;">${inicial}</div>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" style="color:oklch(80% 0.03 65);flex:none;transform:rotate(${menu ? 180 : 0}deg);transition:transform .15s;"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <div class="avatarmenu" role="menu" style="opacity:${menu ? 1 : 0};visibility:${menu ? "visible" : "hidden"};transform:translateY(${menu ? 0 : -6}px);">
-          <div style="padding:9px 12px 6px;">
-            <div style="font-size:14px;font-weight:700;color:${TINTA};">${userName}</div>
-            <div style="font-size:12px;color:${TINTA3};margin-top:2px;">${isAdmin ? "Administrador" : "Docente"}</div>
-          </div>
-          <div class="sep"></div>
-          ${isAdmin && html`<a href="#/admin" role="menuitem"><span style="color:${MORADO};display:flex;">${ICONO.admin}</span> Administrar usuarios</a><div class="sep"></div>`}
-          <button onClick=${cerrarSesion} role="menuitem"><span style="color:oklch(50% 0.14 30);display:flex;">${ICONO.salir}</span> Cerrar sesión</button>
-        </div>
-      </div>
+      <button type="button" ref=${abridor} class="in-boton" style="width:42px;height:42px;" onClick=${() => setCajon(true)} aria-expanded=${cajon ? "true" : "false"} aria-controls="in-lado" aria-label="Abrir menú">${ICONO.menu}</button>
+      <img src="logo-192.png" alt="" style="width:34px;height:34px;border-radius:10px;object-fit:cover;flex:none;"/>
+      <div style="font-family:'Fraunces',serif;font-size:18px;font-weight:700;">Crea+</div>
     </header>
 
-    <main class="in-cuerpo">
-      <div class="cr-tablero">
+    <main>
+      <section class="in-hero" aria-label="Tu taller">
+        <div class="in-hero-dentro">
+          <div class="in-hero-texto">
+            <p class="in-hero-saludo">${saludoTexto()}</p>
+            <h1>${userName}</h1>
+            <p class="in-hero-lema">Creación de artefactos artesanales de aprendizaje: lo que hagas aquí terminará en las manos de tus estudiantes.</p>
+            <p class="in-hero-cifras">${lista !== null && !error ? cifras : ""}</p>
+          </div>
+          <${EscenaSaludo}/>
+          <${Reloj}/>
+        </div>
+      </section>
 
-        <section class="in-hero cr-hero" aria-label="Tu taller">
-          <${FondoTaller}/>
-          <div class="in-hero-dentro">
-            <div style="min-width:min(100%,280px);flex:1;">
-              <span class="in-hero-chip" style="background:oklch(98% 0.01 70 / 0.14);">${icono("llama", 15)} Taller del artesano</span>
-              <div style="display:flex;align-items:center;gap:8px;margin-top:16px;font-size:14px;font-weight:700;color:oklch(90% 0.09 80);letter-spacing:.02em;">
-                ${iconoSaludo()} ${saludoTexto()}
-              </div>
-              <h1 style="font-family:'Fraunces',serif;font-size:clamp(30px,5vw,48px);font-weight:600;color:oklch(98.5% 0.01 70);margin:4px 0 10px;line-height:1.05;letter-spacing:-.01em;overflow-wrap:anywhere;">${userName}</h1>
-              <p style="font-size:clamp(14px,1.6vw,16px);color:oklch(93% 0.025 70);margin:0;max-width:560px;line-height:1.55;">
-                Creación de artefactos artesanales de aprendizaje: lo que hagas aquí terminará en las manos de tus estudiantes.
-              </p>
-              ${listo && html`
-                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;">
-                  <span class="in-hero-chip">${icono("caja", 15)} ${arts.length === 0 ? "Ningún artefacto aún" : arts.length + (arts.length >= MAX_ARTEFACTOS ? "+" : "") + (arts.length === 1 ? " artefacto" : " artefactos")}</span>
-                  ${semana > 0 && html`<span class="in-hero-chip">${icono("destello", 15)} ${semana} esta semana</span>`}
-                  <span class="in-hero-chip">${icono("manos", 15)} ${MESAS.length} mesas de taller${abiertas < MESAS.length ? " · " + abiertas + " abiertas" : ""}</span>
-                </div>`}
+      <div class="in-cuerpo">
+        <div class=${"cr-tablero" + (pref.arts ? "" : " sin-arts")}>
+          <section class="in-tarjeta cr-mesas" aria-labelledby="cr-mesas-titulo">
+            <div class="in-cab"><h2 id="cr-mesas-titulo" class="in-titulo-sec">Mesas de taller</h2></div>
+            <div class=${"cr-mesas-grid" + (fila ? " en-fila" : "")} style=${"--n:" + (fila || 1)}>
+              ${MESAS.map(m => html`<${Puesto} key=${m.id} m=${m} n=${porMesa.get(m.id) || 0}/>`)}
             </div>
-            <div class="in-hero-reloj"><${Reloj}/></div>
-          </div>
-        </section>
-
-        <${FranjaArtefactos} lista=${lista} error=${error}/>
-
-        <section class="cr-mesas" aria-labelledby="cr-mesas-titulo">
-          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px;">
-            <h2 id="cr-mesas-titulo" class="in-titulo-sec" style="font-size:17px;">Mesas de taller</h2>
-            <span style="font-size:12px;font-weight:600;color:${TINTA3};">Cada mesa tiene su propio objetivo</span>
-          </div>
-          <div class="cr-mesas-grid">
-            ${MESAS.map(m => html`<${TarjetaMesa} key=${m.id} m=${m} n=${porMesa.get(m.id) || 0}/>`)}
-          </div>
-        </section>
-
+          </section>
+          <${FranjaArtefactos} lista=${lista} error=${error} abierta=${pref.arts} alternar=${() => alternar("arts")}/>
+        </div>
       </div>
     </main>
   </div>

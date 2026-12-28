@@ -10,7 +10,8 @@ import { db, collection, query, orderBy, limit, onSnapshot, doc, deleteDoc } fro
 import { css, msDe, haceCuanto } from "../ui.js";
 import { confirmar, notificar, lugar } from "../dialogo.js";
 import { svgLinea, icono } from "../iconos.js?v=20261223j";
-import Editor, { quitarEnlace } from "../arte/editor.js?v=20261223j";
+import { borrarRespuestas } from "../arte/respuestas.js?v=20261227b";
+import Editor, { quitarEnlace } from "../arte/editor.js?v=20261227b";
 
 const MESA = "imagenes";
 const FONDO = "oklch(96.6% 0.012 72)", PAPEL = "oklch(99.5% 0.004 75)", BORDE = "oklch(90.5% 0.014 65)", TINTA = "oklch(27% 0.035 45)", TINTA2 = "oklch(47% 0.025 52)", NARANJA = "oklch(62% 0.17 48)";
@@ -46,8 +47,8 @@ export default function MesaArte({ sesion }) {
 
   async function borrar(ev, art) {
     const ancla = lugar(ev);
-    if (!(await confirmar({ titulo: "¿Eliminar «" + (art.titulo || "Sin título") + "»?", mensaje: "Si lo compartiste, el enlace deja de funcionar.", aceptar: "Eliminar", peligro: true }))) return;
-    try { await quitarEnlace(art.id); await deleteDoc(doc(db, "usuarios", uid, "artefactos", art.id)); notificar("Eliminado", ancla); } catch (err) { console.error(err); notificar("No se pudo eliminar", ancla, "error"); }
+    if (!(await confirmar({ titulo: "¿Eliminar «" + (art.titulo || "Sin título") + "»?", mensaje: "Si lo compartiste, el enlace deja de funcionar. También se borran sus respuestas.", aceptar: "Eliminar", peligro: true }))) return;
+    try { await quitarEnlace(art.id); await borrarRespuestas(uid, art.id); await deleteDoc(doc(db, "usuarios", uid, "artefactos", art.id)); notificar("Eliminado", ancla); } catch (err) { console.error(err); notificar("No se pudo eliminar", ancla, "error"); }
   }
   return html`<div class="ma"><main>
     <a class="ma-volver" href="#/">${svgLinea(html`<path d="M15 18l-6-6 6-6"/>`, 17)} Inicio</a>

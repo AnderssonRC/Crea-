@@ -1,12 +1,13 @@
 // grupal.js — «Crear Actividad Grupal»: un espacio de escritura por grupo, cada uno
 // con su frase. Sale un PDF con una hoja por grupo, o el JPG de un grupo suelto.
-// Lo escrito queda en este navegador (por docente) para no perderlo al recargar.
+// El borrador, guardar y abrir están en guardado.js.
 
 import { html, useState, useEffect } from "../../lib.js";
 import { css } from "../../ui.js";
 import { confirmar } from "../../dialogo.js";
 import { Cifrado } from "./cifrado.js?v=20261226b";
 import { separar, usadas, crearJPG, crearHojas, CARTA } from "./imagen.js?v=20261226b";
+import { useGuardado, Abriendo } from "./guardado.js?v=20261227i";
 
 const MIN = 2, MAX = 20, INICIAL = 4;
 
@@ -25,20 +26,15 @@ css("v-codificador-grupal", `
   @media(max-width:680px){.cod .gr-fin{margin-left:0;}}
 `);
 
-const vacio = () => ({ nombre: "", frase: "" });
-const nueva = () => ({ n: INICIAL, grupos: Array.from({ length: MAX }, vacio) });
-const claveDe = (uid) => "creamas_codificador_grupos_" + (uid || "");
-
-function leer(uid) {
-  try {
-    const o = JSON.parse(localStorage.getItem(claveDe(uid)) || "null");
-    if (!o || !Array.isArray(o.grupos)) return nueva();
-    return {
-      n: Math.min(MAX, Math.max(MIN, Math.round(o.n) || INICIAL)),
-      grupos: Array.from({ length: MAX }, (_, i) => ({ nombre: String(o.grupos[i]?.nombre || ""), frase: String(o.grupos[i]?.frase || "") }))
-    };
-  } catch { return nueva(); }
-}
+const grupos = (de = []) => Array.from({ length: MAX }, (_, i) => ({ nombre: String(de[i]?.nombre || ""), frase: String(de[i]?.frase || "") }));
+const CFG = {
+  modo: "grupos", clave: "creamas_codificador_grupos_",
+  nueva: () => ({ n: INICIAL, grupos: grupos() }),
+  desde: (o) => ({ n: Math.min(MAX, Math.max(MIN, Math.round(o.n) || INICIAL)), grupos: grupos(Array.isArray(o.grupos) ? o.grupos : []) }),
+  contenido: (e) => ({ n: e.n, grupos: e.grupos.slice(0, e.n) }), // solo los grupos a la vista
+  escrito: (e) => e.grupos.some((g) => g.nombre || g.frase),
+  falta: (e) => e.grupos.slice(0, e.n).some((g) => g.frase.trim()) ? "" : "Escribe al menos una frase"
+};
 
 const nombreDe = (g, i) => g.nombre.trim() || "Grupo " + (i + 1);
 
@@ -56,19 +52,16 @@ function Grupo({ g, i, letras, onCambio, onJPG, ocupado }) {
 }
 
 /** onUso(Set) avisa qué letras se usan, para encenderlas en el alfabeto. */
-export default function Grupal({ uid, letras, onLetras, onAviso, onUso }) {
-  const [e, setE] = useState(() => leer(uid));
+export default function Grupal({ uid, letras, onLetras, onAviso, onUso, abrir, onAbierto, onOtroModo }) {
+  const { e, editar, ficha, abriendo, titulo } = useGuardado({ cfg: CFG, uid, abrir, onAbierto, onOtroModo });
   const [ocupado, setOcupado] = useState(false);
   const activos = e.grupos.slice(0, e.n), listos = activos.map((g, i) => ({ g, i })).filter(({ g }) => g.frase.trim());
 
-  useEffect(() => {
-    try { localStorage.setItem(claveDe(uid), JSON.stringify(e)); } catch { /* sin almacenamiento */ }
-    onUso(usadas(separar(activos.map((g) => g.frase).join(" "))));
-  }, [e]);
+  useEffect(() => { onUso(usadas(separar(activos.map((g) => g.frase).join(" ")))); }, [e]);
 
-  const cambiar = (i, campos) => setE((p) => ({ ...p, grupos: p.grupos.map((g, j) => j === i ? { ...g, ...campos } : g) }));
+  const cambiar = (i, campos) => editar((p) => ({ grupos: p.grupos.map((g, j) => j === i ? { ...g, ...campos } : g) }));
   // Al quitar grupos sus frases se conservan: vuelven si se agregan de nuevo.
-  const poner = (d) => setE((p) => ({ ...p, n: Math.min(MAX, Math.max(MIN, p.n + d)) }));
+  const poner = (d) => editar((p) => ({ n: Math.min(MAX, Math.max(MIN, p.n + d)) }));
 
   async function hacer(fn, bien) {
     setOcupado(true);
@@ -78,15 +71,16 @@ export default function Grupal({ uid, letras, onLetras, onAviso, onUso }) {
   }
   const jpg = (partes, nombre) => hacer(async (m) => m.descargar(await crearJPG(partes, nombre), m.nombreArchivo("mensaje cifrado " + nombre, ".jpg")), "Imagen guardada");
   const pdf = () => hacer(async (m) => {
-    const hojas = [];
+    const hojas = [], t = titulo || "Mensajes cifrados grupos";
     for (const { g, i } of listos) hojas.push(...await crearHojas(separar(g.frase), nombreDe(g, i)));
-    m.descargar(m.crearPDF(hojas, CARTA, "Mensajes cifrados por grupos"), "mensajes-cifrados-grupos.pdf");
+    m.descargar(m.crearPDF(hojas, CARTA, t), m.nombreArchivo(t, ".pdf"));
   }, "PDF guardado");
   async function vaciar() {
-    if (await confirmar({ titulo: "¿Vaciar todos los grupos?", mensaje: "Se borran los nombres y las frases que escribiste.", aceptar: "Vaciar", peligro: true })) setE(nueva());
+    if (await confirmar({ titulo: "¿Vaciar todos los grupos?", mensaje: "Se borran los nombres y las frases que escribiste.", aceptar: "Vaciar", peligro: true })) editar({ grupos: grupos() });
   }
 
-  return html`
+  if (abriendo) return html`<${Abriendo}/>`;
+  return html`${ficha}
     <div class="gr-barra">
       <div class="gr-num" role="group" aria-label="Número de grupos">
         <span>Número de grupos</span>
@@ -95,7 +89,7 @@ export default function Grupal({ uid, letras, onLetras, onAviso, onUso }) {
         <button type="button" aria-label="Agregar un grupo" disabled=${e.n >= MAX} onClick=${() => poner(1)}>+</button>
       </div>
       <div class="gr-fin">
-        <button type="button" class="btn" disabled=${!e.grupos.some((g) => g.nombre || g.frase)} onClick=${vaciar}>Vaciar todo</button>
+        <button type="button" class="btn" disabled=${!CFG.escrito(e)} onClick=${vaciar}>Vaciar todo</button>
         <button type="button" class="btn" onClick=${onLetras}>${letras ? "Ocultar letras" : "Mostrar letras"}</button>
         <button type="button" class="btn accent" disabled=${!listos.length || ocupado} onClick=${pdf}>${ocupado ? "Generando…" : "↓ PDF · " + listos.length + " de " + e.n + " grupos"}</button>
       </div>
